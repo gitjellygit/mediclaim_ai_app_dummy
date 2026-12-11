@@ -173,3 +173,8 @@ Future sessions should never:
 - describe hosted code as updated until deployment is actually performed
 - mark a checklist item deployed merely because it is merged
 - treat synthetic demo readiness as real-PHI production readiness
+
+
+## README checkpoint requirement
+
+Every meaningful code or deployment PR updates the README development checkpoint and relevant current-state/tracker entries in the same change. Use explicit pending, tested, merged, and deployed states, not speculative completion. Keep README concise and link to detailed docs.
