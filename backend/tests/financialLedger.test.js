@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  assertLedgerBalance,
   classifyRemittanceFinancialEvent,
   postEraFinancialEvents
 } from "../src/services/financialLedger.js";
@@ -33,6 +34,9 @@ function fakeTx() {
             item.organizationId === where.organizationId &&
             item.sourceEventKey === where.sourceEventKey
         ) || null;
+      },
+      async findMany({ where }) {
+        return events.filter(item => item.organizationId === where.organizationId && item.claimId === where.claimId && where.eventType.in.includes(item.eventType));
       },
       async create({ data }) {
         const item = { id: `event-${events.length + 1}`, ...data };
@@ -116,7 +120,8 @@ test("#044 reversal and corrected replacement remain traceable offsetting entrie
     result: {
       transactionId: "ERA-REVERSAL",
       paidAmount: -100,
-      financialEventType: "REVERSAL"
+      financialEventType: "REVERSAL",
+      replacesTransactionId: "ERA-ORIGINAL"
     }
   });
   const replacement = await postEraFinancialEvents(tx, {
@@ -205,4 +210,28 @@ test("conflicting replay is rejected instead of posting another claim payment", 
     ...input, result: { transactionId: "SAME", paidAmount: 20 }
   }), { code: "FINANCIAL_LEDGER_CONFLICT" });
   assert.equal(tx._events.length, 1);
+});
+
+test("corrections cannot post without a matching original and prior full reversal", async () => {
+  const tx = fakeTx();
+  const input = { organizationId: "org-1", claimId: "claim-1" };
+  const post = result => postEraFinancialEvents(tx, { ...input, result });
+  await post({ transactionId: "ORIGINAL", paidAmount: 100 });
+  await assert.rejects(post({ transactionId: "UNLINKED", paidAmount: -100 }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  await assert.rejects(post({ transactionId: "WRONG", paidAmount: -100, replacesTransactionId: "UNKNOWN" }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  await assert.rejects(post({ transactionId: "EARLY", paidAmount: 90, replacesTransactionId: "ORIGINAL" }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  await assert.rejects(post({ transactionId: "PARTIAL", paidAmount: -50, replacesTransactionId: "ORIGINAL" }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  await post({ transactionId: "REVERSE", paidAmount: -100, replacesTransactionId: "ORIGINAL" });
+  await assert.rejects(post({ transactionId: "REVERSE-AGAIN", paidAmount: -100, replacesTransactionId: "ORIGINAL" }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  await post({ transactionId: "CORRECTED", paidAmount: 90, replacesTransactionId: "ORIGINAL" });
+  await assert.rejects(post({ transactionId: "CORRECTED-AGAIN", paidAmount: 95, replacesTransactionId: "ORIGINAL" }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  assert.equal(tx._events.length, 3);
+  assert.equal(await assertLedgerBalance(tx, { ...input, paidAmount: 90 }), 90);
+  await assert.rejects(assertLedgerBalance(tx, { ...input, paidAmount: 100 }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+});
+
+test("legacy cash without ledger evidence requires review", async () => {
+  const tx = fakeTx();
+  await assert.rejects(assertLedgerBalance(tx, { organizationId: "org-1", claimId: "legacy", paidAmount: 500 }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  assert.equal(tx._events.length, 0);
 });

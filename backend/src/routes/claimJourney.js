@@ -20,7 +20,7 @@ import { assertExpectedClaimStatus } from "../services/claimStateCas.js";
 import { createPayerConnector, createPayerConnectorForClaim, payerConnectorStatusForClaim } from "../services/payerGateway.js";
 import { findActiveDenialCase } from "../services/denialCaseLifecycle.js";
 import { resolveUnderpaymentExpectation } from "../services/underpaymentRecovery.js";
-import { postEraFinancialEvents } from "../services/financialLedger.js";
+import { assertLedgerBalance, postEraFinancialEvents } from "../services/financialLedger.js";
 import { requirePermission } from "../middleware/auth.js";
 import { PERMISSIONS, hasPermission } from "../security/permissions.js";
 import { minimumNecessaryClaim } from "../security/phiView.js";
@@ -1277,6 +1277,23 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
     let posted;
     try {
       posted = await prisma.$transaction(async (tx) => {
+      // Serialize ledger writes for this claim and recheck its current balance.
+      const locked = await tx.$queryRaw`SELECT "id", "paidAmount", "remittanceStatus" FROM "Claim" WHERE "id" = ${claim.id} AND "organizationId" = ${claim.organizationId} AND "deletedAt" IS NULL FOR UPDATE`;
+      if (locked.length !== 1 || locked[0].remittanceStatus === "POSTED") {
+        const error = new Error("Claim payment state changed before posting");
+        error.code = "FINANCIAL_LEDGER_CONFLICT";
+        throw error;
+      }
+      const currentCash = await assertLedgerBalance(tx, {
+        organizationId: claim.organizationId,
+        claimId: claim.id,
+        paidAmount: locked[0].paidAmount
+      });
+      if (currentCash !== 0) {
+        const error = new Error("Existing payment requires reconciliation");
+        error.code = "FINANCIAL_LEDGER_CONFLICT";
+        throw error;
+      }
       const transaction = await tx.payerTransaction.create({
         data: {
           claimId: claim.id,

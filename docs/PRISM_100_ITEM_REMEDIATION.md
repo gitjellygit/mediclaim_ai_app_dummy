@@ -108,3 +108,12 @@ Rebuild #043/#044 from current `main` now that #041/#042 are merged, preserving 
 Safety: retain the existing posted-remittance lock; reject unknown monetary amounts and conflicting event replay. Do not fabricate opening balances. Full production event correlation, bank settlement verification, and hosted acceptance remain outstanding.
 
 Program count: 10 merged, 8 additional items with prior or current branch work, 82 remaining outside these batches. Do not count #043/#044 as merged or complete until verified.
+
+
+## Batch 3B follow-up — 2026-12-11
+
+PR #246 merged with passing Automated Tests and CodeQL. #043 merged implementation (hosted verification pending); #044 partial, first-post ledger merged.
+
+New correction guards branch requires a matching original claim payment, exact full reversal, and a single replacement after reversal. First-post route locks claim row and verifies stored cash matches ledger inside its transaction. No inferred opening balances.
+
+Remaining #044: subsequent live ERA retrieval/posting, verified legacy balance reconciliation, transactional integration tests, hosted verification. Current count: 11 merged implementation, 89 not fully merged (including #044).
