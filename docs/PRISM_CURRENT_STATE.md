@@ -171,3 +171,7 @@ Before any hosted update:
 A fresh PRISM work session should begin with:
 
 > Read `docs/PRISM_MASTER_CONTEXT.md`, `docs/PRISM_CURRENT_STATE.md`, `docs/PRISM_100_ITEM_REMEDIATION.md`, and relevant architecture decisions. Then verify current GitHub `main`, open PRs, CI, and affected files live. GitHub is authoritative if documentation is stale. Continue from the next incomplete checklist item without rebuilding already-merged work.
+
+## CI follow-up — 2026-12-11
+
+PR #246 passed backend tests and CodeQL but failed the frontend production audit on React Router 7.18.4. Router and router-dom were updated to 7.18.5 with matching published lockfile metadata. Fresh audit/build/browser verification pending; no merge or deployment.
