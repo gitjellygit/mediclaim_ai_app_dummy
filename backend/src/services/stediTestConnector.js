@@ -660,6 +660,7 @@ async function fetchStedi835Report({
 }
 
 async function discoverStedi835({
+  excludedTransactionIds = [],
   expectedPatientControlNumber,
   startDateTime,
   apiKey,
@@ -685,7 +686,7 @@ async function discoverStedi835({
       : signal || deadlineSignal;
 
   const discovered = [];
-  const seen = new Set();
+  const seen = new Set(excludedTransactionIds);
   let nextPageToken = null;
 
   for (
@@ -746,12 +747,12 @@ async function discoverStedi835({
     }
   }
 
-  if (matches.length === 1) {
+  if (matches.length === 1 && !nextPageToken && discovered.length < ERA_DISCOVERY_MAX_CANDIDATES) {
     return { ...matches[0], nextPageToken };
   }
 
   return {
-    status: matches.length > 1 ? "NEEDS_REVIEW" : "NOT_AVAILABLE",
+    status: matches.length > 1 || nextPageToken || discovered.length >= ERA_DISCOVERY_MAX_CANDIDATES ? "NEEDS_REVIEW" : "NOT_AVAILABLE",
     transactionType: "835",
     matchCount: matches.length,
     candidateTransactionIds: matches.map((item) => item.transactionId),
@@ -1507,6 +1508,7 @@ export function createStediTestConnector({
       }
 
       const discovered = await discoverStedi835({
+        excludedTransactionIds: context.excludedTransactionIds || [],
         expectedPatientControlNumber,
         startDateTime:
           context.startDateTime ||
@@ -1762,6 +1764,7 @@ export function createStediProductionConnector({
       }
 
       const result = await discoverStedi835({
+        excludedTransactionIds: context.excludedTransactionIds || [],
         expectedPatientControlNumber,
         startDateTime:
           context.startDateTime ||
