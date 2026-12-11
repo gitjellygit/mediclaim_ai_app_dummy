@@ -21,7 +21,7 @@ export function classifyRemittanceFinancialEvent(result = {}) {
 }
 
 function signedClaimAmount(result, eventType) {
-  const cents = moneyCents(result?.paidAmount || 0, { allowNegative: true });
+  const cents = moneyCents(result?.paidAmount, { allowNegative: true });
   if (eventType === "REVERSAL") {
     return cents > 0n ? -cents : cents;
   }
@@ -35,7 +35,14 @@ async function createEventOnce(tx, data) {
       sourceEventKey: data.sourceEventKey
     }
   });
-  if (existing) return { event: existing, created: false };
+  if (existing) {
+    if (existing.eventType !== data.eventType || moneyCents(existing.amount, { allowNegative: true }) !== moneyCents(data.amount, { allowNegative: true })) {
+      const error = new Error("Conflicting financial event replay requires review");
+      error.code = "FINANCIAL_LEDGER_CONFLICT";
+      throw error;
+    }
+    return { event: existing, created: false };
+  }
 
   const event = await tx.financialEvent.create({ data });
   return { event, created: true };
@@ -55,6 +62,13 @@ export async function postEraFinancialEvents(
     const error = new Error("ERA transaction ID is required for financial ledger posting");
     error.code = "FINANCIAL_LEDGER_SOURCE_REQUIRED";
     throw error;
+  }
+
+  // Validate every amount before performing writes. Unknown is not zero.
+  const eventType = classifyRemittanceFinancialEvent(result);
+  const claimAmountCents = signedClaimAmount(result, eventType);
+  for (const adjustment of result.providerAdjustments || []) {
+    moneyCents(adjustment?.amount, { allowNegative: true });
   }
 
   const batch = await tx.paymentBatch.upsert({
@@ -81,8 +95,6 @@ export async function postEraFinancialEvents(
     }
   });
 
-  const eventType = classifyRemittanceFinancialEvent(result);
-  const claimAmountCents = signedClaimAmount(result, eventType);
   const claimPosting = await createEventOnce(tx, {
     organizationId,
     claimId,
@@ -90,7 +102,7 @@ export async function postEraFinancialEvents(
     eventType,
     amount: moneyFromCents(claimAmountCents),
     sourceTransactionId,
-    sourceEventKey: `${sourceTransactionId}:CLAIM:${claimId}:${eventType}`,
+    sourceEventKey: `${sourceTransactionId}:CLAIM:${claimId}`,
     occurredAt: eventDate(result, now),
     metadata: {
       paymentReference: result.paymentReference || null,
@@ -101,7 +113,7 @@ export async function postEraFinancialEvents(
 
   const providerEvents = [];
   for (const [index, adjustment] of (result.providerAdjustments || []).entries()) {
-    const amount = moneyCents(adjustment?.amount || 0, { allowNegative: true });
+    const amount = moneyCents(adjustment?.amount, { allowNegative: true });
     const key = [
       sourceTransactionId,
       "PLB",
