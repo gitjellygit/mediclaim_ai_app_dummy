@@ -9,22 +9,22 @@
 Snapshot main SHA:
 
 ```text
-4ea40703f4fd3d625d70d41d5e012672e1e00b95
+5dc5718595ef6474ff2c581c6fe74bb465d18527
 ```
 
 Snapshot latest main commit:
 
 ```text
-Textract SDK update (#245)
+Batch 3B financial ledger foundation (#246)
 ```
 
 **Always re-check this live.**
 
 ## Active work at this snapshot
 
-PR #240 and documentation PR #242 are merged. Dependency updates #243 (Prettier) and #245 (Textract SDK) are merged; major Vite update #244 was closed after failed automated checks.
+PR #246 merged after fresh Automated Tests and CodeQL passed, including the React Router security update. #043 has merged implementation; #044 remains partial.
 
-Batch 3B branch `batch3/financial-ledger-reconciled` reconciles the retained #241 implementation with current main. Provider PLB events and first-post ERA ledger integration are proposed; fresh CI and review pending. Subsequent ERA posting, legacy balance reconciliation and reversal/replacement correlation remain open. No hosted deployment was performed.
+New branch `batch3/ledger-correlation-guards` strengthens correction correlation and transaction-time balance checks. Subsequent ERA retrieval/posting and verified legacy balance reconciliation remain open. No hosted deployment performed.
 
 ## Remediation items already merged
 
@@ -38,6 +38,7 @@ The following original 100-item checklist items have merged implementation:
 - #039 — explicit zero-unit handling
 - #041 — ERA service-line reconciliation to original submitted line identity
 - #042 — payer-stated adjustment evidence kept separate from contract interpretation
+- #043 — provider-level adjustments recorded separately as batch-level events
 - #061 — truthful readiness/risk semantics
 - #062 — truthful heuristic/model signal labels
 
@@ -116,25 +117,9 @@ Scope:
 - explicit support boundary for institutional fee schedule, case-rate, per-diem, capitation, and value-based methods
 - unsupported methods route to contract review instead of approximate pricing
 
-### Financial ledger — #043, #044
+### Financial ledger — #044 remaining
 
-Retained branch:
-
-```text
-batch3/financial-event-ledger
-```
-
-Prior PR: #241 (closed during PR cleanup)
-
-Scope:
-
-- provider-level PLB adjustments
-- append-only financial event ledger
-- payment/reversal/correction events
-- cumulative claim-paid amount
-- replay/idempotency keys
-
-The prior PR had successful Automated Tests and CodeQL before it was closed so it could later be reconciled safely with newer main changes and #041/#042.
+PR #246 supersedes the retained #241 foundation. Current work adds correlation and balance guards; remaining acceptance requires safe subsequent live ERA posting, verified historical reconciliation and transaction-level integration tests.
 
 ## Repository cleanup state
 
@@ -144,8 +129,8 @@ Old stacked/conflicted PRs were closed rather than force-merged. Their code bran
 
 ## Recommended next sequence
 
-1. Rebuild #043/#044 from current `main`, preserving the merged #041/#042 Stedi reconciliation behavior.
-2. Test and merge #043/#044.
+1. Complete #044 correlation/balance guards and subsequent ERA posting.
+2. Verify transactional integration and historical reconciliation before marking #044 complete.
 3. Reintroduce contract work from retained branches in small order:
    - #033/#035/#040
    - #036
@@ -174,4 +159,4 @@ A fresh PRISM work session should begin with:
 
 ## CI follow-up — 2026-12-11
 
-PR #246 passed backend tests and CodeQL but failed the frontend production audit on React Router 7.18.4. Router and router-dom were updated to 7.18.5 with matching published lockfile metadata. Fresh audit/build/browser verification pending; no merge or deployment.
+PR #246 passed backend tests and CodeQL but failed the frontend production audit on React Router 7.18.4. Router and router-dom were updated to 7.18.5 with matching published lockfile metadata. Fresh Automated Tests and CodeQL passed; #246 merged. No deployment.
