@@ -96,3 +96,15 @@ The following retained branches contain prior implementation work that must be r
 ### Next recommended implementation
 
 Rebuild #043/#044 from current `main` now that #041/#042 are merged, preserving the new ERA service-line reconciliation behavior.
+
+
+## Batch 3B — Reconciled financial ledger foundation (2026-12-11)
+
+| Item | State | Acceptance progress |
+| --- | --- | --- |
+| #043 | Proposed; CI pending | Normalize provider adjustments separately; persist batch-level PLB events without claim attribution. |
+| #044 | Partial; CI pending | Append-only ledger and guarded first-post live ERA integration. Service tests cover partial payments, signed offsets and replay; subsequent live ERA posting and historic balance migration remain unimplemented. |
+
+Safety: retain the existing posted-remittance lock; reject unknown monetary amounts and conflicting event replay. Do not fabricate opening balances. Full production event correlation, bank settlement verification, and hosted acceptance remain outstanding.
+
+Program count: 10 merged, 8 additional items with prior or current branch work, 82 remaining outside these batches. Do not count #043/#044 as merged or complete until verified.
