@@ -1,6 +1,6 @@
 # PRISM current state
 
-> **Snapshot date:** 2026-11-20
+> **Snapshot date:** 2026-12-11
 >
 > This file is a handoff snapshot, not a substitute for live GitHub. At the start of every new session, verify `main`, open PRs, CI, and deployment state before acting.
 
@@ -9,26 +9,22 @@
 Snapshot main SHA:
 
 ```text
-c2c36fba9a01e8a46d834dacbdbda5862a3f60ee
+4ea40703f4fd3d625d70d41d5e012672e1e00b95
 ```
 
 Snapshot latest main commit:
 
 ```text
-Batch 3A: ERA line reconciliation and adjustment evidence (#041 #042)
+Textract SDK update (#245)
 ```
 
 **Always re-check this live.**
 
 ## Active work at this snapshot
 
-PR #240 has been merged.
+PR #240 and documentation PR #242 are merged. Dependency updates #243 (Prettier) and #245 (Textract SDK) are merged; major Vite update #244 was closed after failed automated checks.
 
-There is no active code PR for the next remediation batch yet.
-
-The next code work should rebuild #043/#044 from current `main`, incorporating the now-merged #041/#042 ERA service-line reconciliation behavior.
-
-The documentation handoff PR (#242) may still be open until these canonical files are merged.
+Batch 3B branch `batch3/financial-ledger-reconciled` reconciles the retained #241 implementation with current main. Provider PLB events and first-post ERA ledger integration are proposed; fresh CI and review pending. Subsequent ERA posting, legacy balance reconciliation and reversal/replacement correlation remain open. No hosted deployment was performed.
 
 ## Remediation items already merged
 
@@ -175,3 +171,7 @@ Before any hosted update:
 A fresh PRISM work session should begin with:
 
 > Read `docs/PRISM_MASTER_CONTEXT.md`, `docs/PRISM_CURRENT_STATE.md`, `docs/PRISM_100_ITEM_REMEDIATION.md`, and relevant architecture decisions. Then verify current GitHub `main`, open PRs, CI, and affected files live. GitHub is authoritative if documentation is stale. Continue from the next incomplete checklist item without rebuilding already-merged work.
+
+## CI follow-up — 2026-12-11
+
+PR #246 passed backend tests and CodeQL but failed the frontend production audit on React Router 7.18.4. Router and router-dom were updated to 7.18.5 with matching published lockfile metadata. Fresh audit/build/browser verification pending; no merge or deployment.

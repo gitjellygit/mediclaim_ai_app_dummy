@@ -20,6 +20,7 @@ import { assertExpectedClaimStatus } from "../services/claimStateCas.js";
 import { createPayerConnector, createPayerConnectorForClaim, payerConnectorStatusForClaim } from "../services/payerGateway.js";
 import { findActiveDenialCase } from "../services/denialCaseLifecycle.js";
 import { resolveUnderpaymentExpectation } from "../services/underpaymentRecovery.js";
+import { postEraFinancialEvents } from "../services/financialLedger.js";
 import { requirePermission } from "../middleware/auth.js";
 import { PERMISSIONS, hasPermission } from "../security/permissions.js";
 import { minimumNecessaryClaim } from "../security/phiView.js";
@@ -1243,6 +1244,14 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
       });
     }
 
+    // First-post ledger only. Do not infer opening balances or overwrite legacy cash.
+    if (result.paidAmount == null || Number(claim.paidAmount || 0) !== 0 || (result.providerAdjustments || []).some((item) => item.amount == null)) {
+      return res.status(409).json({
+        error: "Missing ERA amounts or existing payment history require reconciliation review before ledger posting.",
+        code: "ERA_LEDGER_REVIEW_REQUIRED"
+      });
+    }
+
     const now = new Date();
     const firstAdjustment = (result.adjustments || []).find(
       (item) => item?.reasonCode || item?.reason
@@ -1291,11 +1300,24 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
         }
       });
 
+      const ledger = await postEraFinancialEvents(tx, {
+        organizationId: claim.organizationId,
+        claimId: claim.id,
+        result,
+        now
+      });
+      // A pre-existing ledger is not safe to overwrite through the first-post route.
+      if (moneyCents(ledger.cumulativeClaimPaidAmount) !== moneyCents(result.paidAmount)) {
+        const error = new Error("Existing ledger requires reconciliation review");
+        error.code = "FINANCIAL_LEDGER_CONFLICT";
+        throw error;
+      }
+
       const financialUpdates = {
         patientControlNumber: expectedPatientControlNumber,
         remittanceStatus: "POSTED",
         remittanceReceivedAt: now,
-        paidAmount: result.paidAmount,
+        paidAmount: ledger.cumulativeClaimPaidAmount,
         patientResponsibility: result.patientResponsibility,
         paymentReference: result.paymentReference || result.transactionId,
         fieldProvenance: mergeProvenance(
@@ -1511,6 +1533,9 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
       code: error?.code || null
     });
 
+    if (error?.code === "FINANCIAL_LEDGER_CONFLICT") {
+      return res.status(409).json({ error: "Financial ledger conflict requires review before posting.", code: "ERA_LEDGER_REVIEW_REQUIRED" });
+    }
     if (sendConnectorFailure(res, error, "835 ERA")) return;
     if (error?.status && Number(error.status) < 500) throw error;
 
