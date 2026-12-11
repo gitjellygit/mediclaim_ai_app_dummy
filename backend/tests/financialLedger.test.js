@@ -183,3 +183,26 @@ test("#044 financial event classification is explicit for reversal and replaceme
   );
   assert.equal(classifyRemittanceFinancialEvent({ paidAmount: 20 }), "PAYMENT");
 });
+
+
+test("missing payer or PLB amount is rejected before any financial event is created", async () => {
+  const tx = fakeTx();
+  const input = { organizationId: "org-1", claimId: "claim-1" };
+  await assert.rejects(postEraFinancialEvents(tx, {
+    ...input, result: { transactionId: "MISSING", paidAmount: null }
+  }), /Money value required/);
+  await assert.rejects(postEraFinancialEvents(tx, {
+    ...input, result: { transactionId: "MISSING-PLB", paidAmount: 10, providerAdjustments: [{ amount: null }] }
+  }), /Money value required/);
+  assert.equal(tx._events.length, 0);
+});
+
+test("conflicting replay is rejected instead of posting another claim payment", async () => {
+  const tx = fakeTx();
+  const input = { organizationId: "org-1", claimId: "claim-1" };
+  await postEraFinancialEvents(tx, { ...input, result: { transactionId: "SAME", paidAmount: 10 } });
+  await assert.rejects(postEraFinancialEvents(tx, {
+    ...input, result: { transactionId: "SAME", paidAmount: 20 }
+  }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  assert.equal(tx._events.length, 1);
+});
