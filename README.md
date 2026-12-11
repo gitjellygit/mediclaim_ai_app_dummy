@@ -23,12 +23,10 @@ the active remediation batch.
 
 ## Development checkpoint — 2026-12-11
 
-- Main: documentation handoff PR #242, Prettier patch/minor upgrade #243, and Textract SDK update #245 merged. Vite major upgrade #244 closed after automated test failure; revisit separately.
-- Remediation: 10/100 merged; hosted acceptance not reverified.
-- Active Batch 3B (#043/#044): branch `batch3/financial-ledger-reconciled` adds batch-level provider adjustments and an append-only first-post ERA ledger. Current PR requires fresh CI. It does not unlock already-posted remittances or migrate historic balances.
-- Next: finish correlated subsequent-payment/reversal/replacement posting, legacy balance reconciliation, and transactional integration tests before closing #044; then reconcile retained contract batches.
-
-- CI follow-up: ledger backend tests and production image passed; frontend audit blocked React Router 7.18.4 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj). Updated router packages to 7.18.5; fresh CI verification required.
+- PR #246 merged after Automated Tests and CodeQL passed, including React Router 7.18.5 security update. Main snapshot: `5dc5718595ef6474ff2c581c6fe74bb465d18527`.
+- Remediation: 11/100 merged implementation (#043 added); #044 remains partial. No hosted acceptance verification performed.
+- Batch 3B follow-up: branch `batch3/ledger-correlation-guards` adds explicit original-payment correlation, full reversal/replacement guards, and transaction-time claim balance verification. CI pending.
+- Next: safely support subsequent ERA retrieval and posting, including candidate selection, verified historical opening balances, cumulative recovery calculations and end-to-end database tests. Then reconcile retained contract batches.
 
 **Maintenance rule:** Each meaningful code or deployment PR must update this README checkpoint and the relevant current-state/tracker entries. Record tested/merged/deployed states separately; verify GitHub live before relying on a snapshot.
 
