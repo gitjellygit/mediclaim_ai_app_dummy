@@ -347,6 +347,9 @@ export default function UnderpaymentWorkspace() {
                     </Typography>
                   </Box>
                 </Box>
+                {detail.calculationSnapshot?.pricingEvidence && (
+                  <Alert severity="info">Reviewed pricing percentage: {detail.calculationSnapshot.pricingEvidence.referencePercent}% · {detail.calculationSnapshot.pricingEvidence.medicareLocality || "Billed charges"}</Alert>
+                )}
                 {(detail.calculationSnapshot?.calculatedLines || []).map((line) => (
                   <Box
                     key={line.serviceLineId || line.feeScheduleLineId}
@@ -366,7 +369,7 @@ export default function UnderpaymentWorkspace() {
                         : ""}
                     </Typography>
                     <Typography variant="body2">{line.units} unit{Number(line.units) === 1 ? "" : "s"}</Typography>
-                    <Typography variant="body2">{formatUSD(line.unitRate)} / unit</Typography>
+                    <Typography variant="body2">{line.unitRate != null ? `${formatUSD(line.unitRate)} / unit` : line.pricingMethod === "PERCENT_MEDICARE" ? `${formatUSD(line.medicareAmountPerUnit)} Medicare rate × ${line.referencePercent}%` : line.pricingMethod === "PERCENT_CHARGE" ? `${formatUSD(line.billedCharge)} charge × ${line.referencePercent}%` : "Contract provision"}</Typography>
                     <Typography variant="body2" fontWeight={800}>{formatUSD(line.expectedAmount)}</Typography>
                   </Box>
                 ))}
@@ -376,6 +379,9 @@ export default function UnderpaymentWorkspace() {
                 <Alert severity="info">
                   Expected payment is payer-stated from adjudication/remittance. This does not verify contractual compliance.
                 </Alert>
+                {detail.calculationSnapshot?.reviewPath === "CONTRACT_REVIEW" && (
+                  <Alert severity="warning">Automatic contract pricing is unavailable. Contract review required before treating this as a contractual variance.</Alert>
+                )}
                 {detail.calculationSnapshot?.reason === "INCOMPLETE_FEE_SCHEDULE" && (
                   <Alert severity="warning">
                     A matching contract exists, but its fee schedule does not cover every verified service line. PRISM did not invent a contractual amount and used the payer/remittance expectation instead.
