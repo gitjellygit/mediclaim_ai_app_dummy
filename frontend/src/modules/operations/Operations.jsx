@@ -230,7 +230,14 @@ export default function Operations() {
           <Paper variant="outlined" sx={{ p: 1.25 }}>
             <Typography variant="subtitle1" fontWeight={800}>Teams</Typography>
             <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
-              {teams.map((team) => <Chip key={team.id} label={`${team.name} · ${team._count?.users || 0} users`} />)}
+              {teams.map(team => <Stack key={team.id} spacing={1} sx={{border:"1px solid",borderColor:"divider",borderRadius:1,p:1.5,minWidth:240}}>
+                <Typography fontWeight={700}>{team.name} · {team._count?.users || 0} users</Typography>
+                <FormControl size="small" fullWidth><InputLabel>Team Lead</InputLabel><Select label="Team Lead" value={team.leadUserId || ""} onChange={async e=>{try{await OperationsApi.setTeamLead(team.id,e.target.value || null);await load();}catch(error){showDialog(error.message,{title:"Team lead",severity:"error"});}}}>
+                  <MenuItem value="">No designated lead</MenuItem>
+                  {users.filter(u=>u.teamId===team.id && u.status==="ACTIVE" && ["ADMIN","CLAIMS_MANAGER","CLAIMS_SPECIALIST","DENIAL_SPECIALIST","PRIOR_AUTH_SPECIALIST","PROVIDER","CLINICAL_REVIEWER"].includes(u.role)).map(u=><MenuItem key={u.id} value={u.id}>{u.displayName || u.email}</MenuItem>)}
+                  {team.leadUserId && !users.some(u=>u.id===team.leadUserId && u.teamId===team.id && u.status==="ACTIVE") && <MenuItem disabled value={team.leadUserId}>Unavailable lead — choose another</MenuItem>}
+                </Select></FormControl>
+              </Stack>)}
             </Stack>
           </Paper>
         </Stack>

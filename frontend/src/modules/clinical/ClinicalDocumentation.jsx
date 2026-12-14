@@ -2,6 +2,7 @@ import React from "react";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useNavigate } from "react-router-dom";
+import ClinicalAssignmentDialog from "../../components/ClinicalAssignmentDialog.jsx";
 import { OperationsApi } from "../../api/operations.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { hasPermission, PERMISSIONS } from "../../security/permissions.js";
@@ -18,6 +19,9 @@ export default function ClinicalDocumentation() {
   const [error,setError] = React.useState("");
   const [busy,setBusy] = React.useState(false);
   const [filter,setFilter] = React.useState("all");
+  const [assignment,setAssignment] = React.useState(null);
+  const [assignmentOptions,setAssignmentOptions] = React.useState({items:[],manager:false});
+  React.useEffect(()=>{if(allowed) OperationsApi.clinicalAssignmentOptions().then(setAssignmentOptions).catch(()=>setAssignmentOptions({items:[],manager:false}));},[allowed]);
   const refresh = React.useCallback(async () => {
     if (!allowed) return;
     setBusy(true); setError(""); setData(null);
@@ -45,10 +49,11 @@ export default function ClinicalDocumentation() {
         )}
       </Box>
       <TextField select size="small" label="Request filter" value={filter} onChange={e=>setFilter(e.target.value)} sx={{maxWidth:320}}>{filters.map(([key,title])=><MenuItem key={key} value={key}>{title}</MenuItem>)}</TextField>
-      <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow>{["Request type","Assigned to","Due","Status","Action"].map(title=><TableCell key={title}>{title}</TableCell>)}</TableRow></TableHead><TableBody>
-        {rows.map(row=><TableRow key={row.id}><TableCell>{label(row.requestType)}</TableCell><TableCell>{row.assignee || "Unassigned"}</TableCell><TableCell>{date(row.dueAt)}</TableCell><TableCell><Stack direction="row" spacing={0.5}><Chip size="small" label={label(row.status)} color={row.responded?"success":"default"}/>{row.overdue&&<Chip size="small" label="Overdue" color="error"/>}</Stack></TableCell><TableCell>{row.claimId ? <Button size="small" onClick={()=>navigate("/claims/"+encodeURIComponent(row.claimId))}>Open claim</Button> : <Button size="small" onClick={()=>navigate("/operations")}>Operations</Button>}</TableCell></TableRow>)}
-        {!rows.length && <TableRow><TableCell colSpan={5}>No matching documentation requests recorded. Create a clinical request from Claim Collaboration to populate this queue.</TableCell></TableRow>}
+      <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow>{["Request type","Work team","Assigned to","Due","Status","Action"].map(title=><TableCell key={title}>{title}</TableCell>)}</TableRow></TableHead><TableBody>
+        {rows.map(row=><TableRow key={row.id}><TableCell>{label(row.requestType)}</TableCell><TableCell>{row.teamName || "No team"}</TableCell><TableCell>{row.assignee || "Unassigned"}</TableCell><TableCell>{date(row.dueAt)}</TableCell><TableCell><Stack direction="row" spacing={0.5}><Chip size="small" label={label(row.status)} color={row.responded?"success":"default"}/>{row.overdue&&<Chip size="small" label="Overdue" color="error"/>}</Stack></TableCell><TableCell><Stack direction="row" spacing={0.5}>{!row.responded && (assignmentOptions.manager || assignmentOptions.items.some(t=>t.id===row.assignedTeamId)) && <Button size="small" variant="outlined" onClick={()=>setAssignment(row)}>{row.assignee?"Reassign":"Assign"}</Button>}{row.claimId ? <Button size="small" onClick={()=>navigate("/claims/"+encodeURIComponent(row.claimId))}>Open claim</Button> : <Button size="small" onClick={()=>navigate("/operations")}>Operations</Button>}</Stack></TableCell></TableRow>)}
+        {!rows.length && <TableRow><TableCell colSpan={6}>No matching documentation requests recorded. Create a clinical request from Claim Collaboration to populate this queue.</TableCell></TableRow>}
       </TableBody></Table></TableContainer>
     </>}
+    <ClinicalAssignmentDialog row={assignment} onClose={()=>setAssignment(null)} onSaved={refresh}/>
   </Stack>;
 }

@@ -8,6 +8,9 @@ export const OperationsApi = {
   updateUser: (id, data) => api(`/api/operations/users/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
 
   teams: () => api("/api/operations/teams"),
+  setTeamLead: (id, leadUserId) => api(`/api/operations/teams/${id}/lead`, {method:"PATCH",body:JSON.stringify({leadUserId})}),
+  clinicalAssignmentOptions: () => api("/api/operations/clinical-assignment-options"),
+  assignClinicalRequest: (id,data) => api(`/api/operations/clinical-requests/${id}/assignment`, {method:"PATCH",body:JSON.stringify(data)}),
   createTeam: (data) => api("/api/operations/teams", { method: "POST", body: JSON.stringify(data) }),
 
   bulkWork: (data) => api("/api/operations/claims/bulk-work", { method: "POST", body: JSON.stringify(data) }),

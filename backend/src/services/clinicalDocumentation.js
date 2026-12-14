@@ -5,13 +5,13 @@ export const DOCUMENTATION_TYPES = Object.freeze([
   "PRIOR_AUTH_EVIDENCE"
 ]);
 
-export function documentationRequestWhere(user) {
+export function documentationRequestWhere(user, ledTeamIds = []) {
   if (!user?.organizationId || !user?.id) throw new Error("Authenticated organization required");
   return {
     organizationId: user.organizationId,
     claim: { organizationId: user.organizationId, deletedAt: null },
     requestType: { in: [...DOCUMENTATION_TYPES] },
-    ...(user.role === "PROVIDER" ? { assignedToUserId: user.id } : {})
+    ...(user.role === "PROVIDER" ? (ledTeamIds.length ? { OR: [{assignedToUserId:user.id},{assignedTeamId:{in:ledTeamIds}}] } : { assignedToUserId: user.id }) : {})
   };
 }
 

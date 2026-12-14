@@ -62,7 +62,11 @@ export default function ClaimAssignmentDialog({
       setError("");
       const payload = { claimIds };
       if (assigneeId !== "__NO_CHANGE__") {
-        payload.assignedToUserId = assigneeId || null;
+        const selectedTeam = teams.find(t=>t.name===team);
+        const target = assigneeId==="__TEAM_LEAD__" ? selectedTeam?.leadUserId : assigneeId;
+        if (target && team && team!=="__NO_CHANGE__" && !users.some(u=>u.id===target && u.teamId===selectedTeam?.id)) throw new Error("Choose an eligible member of the selected team.");
+        if (assigneeId==="__TEAM_LEAD__" && !target) throw new Error("No eligible team lead configured.");
+        payload.assignedToUserId = target || null;
       }
       if (team !== "__NO_CHANGE__") {
         payload.workTeam = team || null;
@@ -84,8 +88,8 @@ export default function ClaimAssignmentDialog({
   return (
     <Dialog open={open} onClose={() => !saving && onClose?.()} fullWidth maxWidth="sm">
       <DialogTitle>{title}</DialogTitle>
-      <DialogContent>
-        <Stack spacing={1.5} sx={{ mt: 0.5 }}>
+      <DialogContent sx={{ pt: "16px !important" }}>
+        <Stack spacing={2} sx={{ pt: 0.75 }}>
           {claimIds.length > 1 && (
             <Alert severity="info">
               This will update {claimIds.length} selected claims and write the change to ownership history.
@@ -93,33 +97,21 @@ export default function ClaimAssignmentDialog({
           )}
           {error && <Alert severity="error">{error}</Alert>}
           <FormControl size="small" fullWidth disabled={loading || saving}>
-            <InputLabel>Assigned Owner</InputLabel>
-            <Select
-              label="Assigned Owner"
-              value={assigneeId}
-              onChange={(event) => setAssigneeId(event.target.value)}
-            >
-              {bulkMode && <MenuItem value="__NO_CHANGE__">No assignment change</MenuItem>}
-              <MenuItem value="">Unassigned</MenuItem>
-              {users.map((person) => (
-                <MenuItem key={person.id} value={person.id}>
-                  {person.displayName || person.email} · {roleLabel(person.role)}
-                </MenuItem>
-              ))}
+            <InputLabel>Work Team</InputLabel>
+            <Select label="Work Team" value={team} onChange={event=>{setTeam(event.target.value);setAssigneeId(event.target.value==="__NO_CHANGE__"?"__NO_CHANGE__":"");}}>
+              {bulkMode && <MenuItem value="__NO_CHANGE__">No team change</MenuItem>}
+              <MenuItem value="">No team</MenuItem>
+              {teams.map(item=><MenuItem key={item.id} value={item.name}>{item.name}</MenuItem>)}
             </Select>
           </FormControl>
           <FormControl size="small" fullWidth disabled={loading || saving}>
-            <InputLabel>Work Team</InputLabel>
-            <Select
-              label="Work Team"
-              value={team}
-              onChange={(event) => setTeam(event.target.value)}
-            >
-              {bulkMode && <MenuItem value="__NO_CHANGE__">No team change</MenuItem>}
-              <MenuItem value="">No team</MenuItem>
-              {teams.map((item) => (
-                <MenuItem key={item.id} value={item.name}>{item.name}</MenuItem>
-              ))}
+            <InputLabel>Assigned Owner</InputLabel>
+            <Select label="Assigned Owner" value={assigneeId} onChange={event=>setAssigneeId(event.target.value)}>
+              {bulkMode && <MenuItem value="__NO_CHANGE__">No assignment change</MenuItem>}
+              <MenuItem value="">Unassigned</MenuItem>
+              {team && team!=="__NO_CHANGE__" && users.some(u=>u.id===teams.find(t=>t.name===team)?.leadUserId && u.teamId===teams.find(t=>t.name===team)?.id) && <MenuItem value="__TEAM_LEAD__">Assign to team lead</MenuItem>}
+              {users.filter(person=>!team || team==="__NO_CHANGE__" || person.teamId===teams.find(t=>t.name===team)?.id).map(person=><MenuItem key={person.id} value={person.id}>{person.displayName || person.email} · {roleLabel(person.role)}</MenuItem>)}
+              {assigneeId && !["__TEAM_LEAD__","__NO_CHANGE__"].includes(assigneeId) && !users.some(u=>u.id===assigneeId && (!team || team==="__NO_CHANGE__" || u.teamId===teams.find(t=>t.name===team)?.id)) && <MenuItem disabled value={assigneeId}>Current owner outside selected team</MenuItem>}
             </Select>
           </FormControl>
         </Stack>
