@@ -173,3 +173,5 @@ PR #254 merged with passing Automated Tests and CodeQL at bf4fd205. Core remedia
 BH01 local UAT follow-up: matched Claim Journey page spacing and header; added explicit opt-in local-only synthetic seed with 12 claim-linked documentation requests. Existing records preserved; no encounter/signature verification implied. Fresh CI required.
 
 BH01 assignment follow-up: explicit team lead, separate clinical request team/owner, dashboard direct assignment, active clinical member filtering, manager/lead authorization, shared claim dialog team-first spacing. New migration required. Claim ownership remains separate; broader claim assignment authorization/legacy routes need review. Fresh CI required; no deployment.
+
+BH01 Operations UAT follow-up: read-only user and team tables, explicit edit/save/cancel dialogs, team lead errors with safe codes and protection against invalidating current lead via user edit. Local failure root cause unconfirmed without logs. Fresh CI required; no deployment.

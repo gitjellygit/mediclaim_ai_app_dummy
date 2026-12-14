@@ -220,6 +220,11 @@ router.patch("/users/:id", requirePermission(PERMISSIONS.USER_ADMIN), async (req
     return res.status(administrationError.status).json({ error: administrationError.error });
   }
 
+  const nextUser = { ...existing, ...parsed.data };
+  const ledTeams = await prisma.team.findMany({ where: { organizationId: orgId(req), active: true, leadUserId: existing.id } });
+  if (ledTeams.some(team => nextUser.teamId !== team.id || nextUser.status !== "ACTIVE" || !TEAM_LEAD_ROLES.has(nextUser.role))) {
+    return res.status(409).json({ error: "Replace or remove this user as team lead before changing their team, role or status.", code: "TEAM_LEAD_REASSIGN_REQUIRED" });
+  }
   const updated = await prisma.$transaction(async (tx) => {
     const user = await tx.user.update({
       where: { id: existing.id },
@@ -257,17 +262,30 @@ router.get("/teams", requirePermission(PERMISSIONS.OPERATIONS_VIEW), async (req,
 
 router.patch("/teams/:id/lead", requirePermission(PERMISSIONS.USER_ADMIN), async (req, res) => {
   const parsed = z.object({ leadUserId: z.string().min(1).nullable() }).strict().safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "Invalid team lead" });
-  const team = await prisma.team.findFirst({ where: { id: req.params.id, organizationId: orgId(req), active: true } });
-  if (!team) return res.status(404).json({ error: "Team not found" });
-  const lead = parsed.data.leadUserId ? await prisma.user.findFirst({ where: { id: parsed.data.leadUserId, organizationId: orgId(req) } }) : null;
-  if (parsed.data.leadUserId && !isEligibleTeamMember(lead, team, TEAM_LEAD_ROLES)) return res.status(400).json({ error: "Lead must be an active eligible member of this team" });
-  const updated = await prisma.$transaction(async tx => {
-    const item = await tx.team.update({ where: { id: team.id }, data: { leadUserId: lead?.id || null } });
-    await writeCriticalRequestAudit(tx, req, { action: "TEAM_LEAD_UPDATED", entityType: "Team", entityId: team.id, metadata: { operation: "team_lead", changedFields: ["leadUserId"] } });
-    return item;
-  });
-  res.json(updated);
+  if (!parsed.success) return res.status(400).json({ error: "Select a valid team lead.", code:"INVALID_TEAM_LEAD" });
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const team = await tx.team.findFirst({ where: { id: req.params.id, organizationId: orgId(req), active: true } });
+      if (!team) return { status:404,error:"This team is no longer available.",code:"TEAM_NOT_FOUND" };
+      const lead = parsed.data.leadUserId ? await tx.user.findFirst({ where: { id: parsed.data.leadUserId, organizationId: orgId(req) } }) : null;
+      if (parsed.data.leadUserId) {
+        if (!lead) return {status:404,error:"Selected user was not found in your organization.",code:"LEAD_NOT_FOUND"};
+        if (lead.status!=="ACTIVE") return {status:400,error:"The selected user must be active before becoming team lead.",code:"LEAD_NOT_ACTIVE"};
+        if (lead.teamId!==team.id) return {status:400,error:"The selected user must belong to this team. Save their team membership first.",code:"LEAD_WRONG_TEAM"};
+        if (!isEligibleTeamMember(lead,team,TEAM_LEAD_ROLES)) return {status:400,error:"The selected user's role is not eligible for team leadership.",code:"LEAD_ROLE_NOT_ELIGIBLE"};
+      }
+      const item = await tx.team.update({ where: { id: team.id }, data: { leadUserId: lead?.id || null } });
+      await writeCriticalRequestAudit(tx, req, { action: "TEAM_LEAD_UPDATED", entityType: "Team", entityId: team.id, metadata: { operation: "team_lead", changedFields: ["leadUserId"] } });
+      return {status:200,item};
+    });
+    if (result.status!==200) return res.status(result.status).json({error:result.error,code:result.code});
+    res.json(result.item);
+  } catch (error) {
+    console.error("[team-lead-save]", {name:error?.name,code:error?.code || null});
+    if (["P2021","P2022"].includes(error?.code)) return res.status(503).json({error:"Team lead database schema is not up to date. Apply committed migrations and restart the backend.",code:"TEAM_LEAD_SCHEMA_NOT_READY"});
+    if (["P2003","P2025","P2034"].includes(error?.code)) return res.status(409).json({error:"Team or user changed during the update. Refresh and try again.",code:"TEAM_LEAD_CONFLICT"});
+    return res.status(500).json({error:"Team lead could not be saved. No successful update was confirmed. Check the backend log for team-lead-save.",code:"TEAM_LEAD_SAVE_FAILED"});
+  }
 });
 
 async function clinicalAssignmentContext(req, db = prisma) {

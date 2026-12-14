@@ -67,6 +67,10 @@ export default function Operations() {
   const [notifications, setNotifications] = React.useState([]);
   const [inviteOpen, setInviteOpen] = React.useState(false);
   const [teamOpen, setTeamOpen] = React.useState(false);
+  const [userEdit,setUserEdit] = React.useState(null);
+  const [leadEdit,setLeadEdit] = React.useState(null);
+  const [editSaving,setEditSaving] = React.useState(false);
+  const [editError,setEditError] = React.useState("");
   const [inviteLink, setInviteLink] = React.useState("");
   const [invite, setInvite] = React.useState({ email: "", displayName: "", role: "CLAIMS_SPECIALIST", teamId: "" });
   const [teamDraft, setTeamDraft] = React.useState({ name: "", description: "" });
@@ -126,14 +130,40 @@ export default function Operations() {
     }
   }
 
-  async function updateUser(id, patch) {
-    try {
-      await OperationsApi.updateUser(id, patch);
-      await load();
-    } catch (error) {
-      showDialog(error?.message || "User could not be updated.", { title: "User update", severity: "error" });
-    }
+  function openUserEdit(item) {
+    setEditError("");
+    setUserEdit({ item, role:item.role, teamId:item.teamId || "", status:item.status });
   }
+  function openLeadEdit(team) {
+    setEditError("");
+    setLeadEdit({team, leadUserId:team.leadUserId || ""});
+  }
+  function editFailure(error) {
+    const detail = error?.data?.message || error?.data?.error || error?.message || "Unable to save changes.";
+    return detail + (error?.code ? " (" + error.code + ")" : "");
+  }
+  async function saveUserEdit() {
+    if (!userEdit || editSaving) return;
+    const {item,role,teamId,status}=userEdit;
+    const patch={};
+    if(role!==item.role) patch.role=role;
+    if((teamId||null)!==(item.teamId||null)) patch.teamId=teamId||null;
+    if(status!==item.status) patch.status=status;
+    if(!Object.keys(patch).length) return;
+    setEditSaving(true);setEditError("");
+    try { await OperationsApi.updateUser(item.id,patch);setUserEdit(null);await load(); }
+    catch(error){setEditError(editFailure(error));}
+    finally{setEditSaving(false);}
+  }
+  async function saveLeadEdit() {
+    if(!leadEdit || editSaving) return;
+    setEditSaving(true);setEditError("");
+    try { await OperationsApi.setTeamLead(leadEdit.team.id,leadEdit.leadUserId||null);setLeadEdit(null);await load(); }
+    catch(error){setEditError(editFailure(error));}
+    finally{setEditSaving(false);}
+  }
+  const eligibleLead = (u,team) => u.teamId===team.id && u.status==="ACTIVE" && ["ADMIN","CLAIMS_MANAGER","CLAIMS_SPECIALIST","DENIAL_SPECIALIST","PRIOR_AUTH_SPECIALIST","PROVIDER","CLINICAL_REVIEWER"].includes(u.role);
+  const userChanged = userEdit && (userEdit.role!==userEdit.item.role || userEdit.teamId!==(userEdit.item.teamId||"") || userEdit.status!==userEdit.item.status);
 
   async function decideApproval(id, decision) {
     const reason =
@@ -196,49 +226,41 @@ export default function Operations() {
             <Table size="small">
               <TableHead><TableRow>
                 <TableCell><b>User</b></TableCell><TableCell><b>Role</b></TableCell><TableCell><b>Team</b></TableCell>
-                <TableCell><b>Status</b></TableCell><TableCell><b>Assigned</b></TableCell><TableCell><b>Last login</b></TableCell>
+                <TableCell><b>Status</b></TableCell><TableCell><b>Assigned</b></TableCell><TableCell><b>Last login</b></TableCell><TableCell><b>Action</b></TableCell>
               </TableRow></TableHead>
               <TableBody>
                 {users.map((item) => (
                   <TableRow key={item.id}>
                     <TableCell>{item.displayName || item.email}<Typography variant="caption" display="block" color="text.secondary">{item.email}</Typography></TableCell>
-                    <TableCell>
-                      <Select size="small" value={item.role} onChange={(e) => updateUser(item.id, { role: e.target.value })}>
-                        {roles.map((role) => <MenuItem key={role} value={role}>{roleLabel(role)}</MenuItem>)}
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Select size="small" displayEmpty value={item.teamId || ""} onChange={(e) => updateUser(item.id, { teamId: e.target.value || null })}>
-                        <MenuItem value="">No team</MenuItem>
-                        {teams.map((team) => <MenuItem key={team.id} value={team.id}>{team.name}</MenuItem>)}
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Select size="small" value={item.status} disabled={item.status === "INVITED" || item.id === user?.id} onChange={(e) => updateUser(item.id, { status: e.target.value })}>
-                        {item.status === "INVITED" && <MenuItem value="INVITED">Invited</MenuItem>}
-                        <MenuItem value="ACTIVE">Active</MenuItem><MenuItem value="SUSPENDED">Suspended</MenuItem>
-                      </Select>
-                    </TableCell>
+                    <TableCell>{roleLabel(item.role)}</TableCell>
+                    <TableCell>{item.team?.name || teams.find(t=>t.id===item.teamId)?.name || "No team"}</TableCell>
+                    <TableCell><Chip size="small" label={humanizeEnum(item.status)} color={item.status==="ACTIVE"?"success":"default"}/></TableCell>
                     <TableCell>{item._count?.assignedClaims ?? 0}</TableCell>
                     <TableCell>{dateTime(item.lastLoginAt)}</TableCell>
+                    <TableCell><Button size="small" variant="outlined" disabled={loading} onClick={()=>openUserEdit(item)}>Edit</Button></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </TableContainer>
 
-          <Paper variant="outlined" sx={{ p: 1.25 }}>
-            <Typography variant="subtitle1" fontWeight={800}>Teams</Typography>
-            <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
-              {teams.map(team => <Stack key={team.id} spacing={1} sx={{border:"1px solid",borderColor:"divider",borderRadius:1,p:1.5,minWidth:240}}>
-                <Typography fontWeight={700}>{team.name} · {team._count?.users || 0} users</Typography>
-                <FormControl size="small" fullWidth><InputLabel>Team Lead</InputLabel><Select label="Team Lead" value={team.leadUserId || ""} onChange={async e=>{try{await OperationsApi.setTeamLead(team.id,e.target.value || null);await load();}catch(error){showDialog(error.message,{title:"Team lead",severity:"error"});}}}>
-                  <MenuItem value="">No designated lead</MenuItem>
-                  {users.filter(u=>u.teamId===team.id && u.status==="ACTIVE" && ["ADMIN","CLAIMS_MANAGER","CLAIMS_SPECIALIST","DENIAL_SPECIALIST","PRIOR_AUTH_SPECIALIST","PROVIDER","CLINICAL_REVIEWER"].includes(u.role)).map(u=><MenuItem key={u.id} value={u.id}>{u.displayName || u.email}</MenuItem>)}
-                  {team.leadUserId && !users.some(u=>u.id===team.leadUserId && u.teamId===team.id && u.status==="ACTIVE") && <MenuItem disabled value={team.leadUserId}>Unavailable lead — choose another</MenuItem>}
-                </Select></FormControl>
-              </Stack>)}
-            </Stack>
+          <Paper variant="outlined" sx={{p:1.5}}>
+            <Typography variant="h6" fontWeight={700}>Teams</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{mb:1.5}}>Manage designated leads. Changes are applied only after saving.</Typography>
+            <TableContainer><Table size="small">
+              <TableHead><TableRow>{["Team","Members","Current team lead","Status","Action"].map(h=><TableCell key={h}><b>{h}</b></TableCell>)}</TableRow></TableHead>
+              <TableBody>{teams.map(team=>{
+                const lead=users.find(u=>u.id===team.leadUserId);
+                const valid=lead && eligibleLead(lead,team);
+                return <TableRow key={team.id}>
+                  <TableCell><Typography fontWeight={600}>{team.name}</Typography>{team.description && <Typography variant="caption" color="text.secondary">{team.description}</Typography>}</TableCell>
+                  <TableCell>{team._count?.users || 0}</TableCell>
+                  <TableCell>{lead?.displayName || lead?.email || (team.leadUserId?"Unavailable lead":"Not assigned")}</TableCell>
+                  <TableCell><Chip size="small" label={valid?"Assigned":team.leadUserId?"Needs review":"No lead"} color={valid?"success":"warning"}/></TableCell>
+                  <TableCell><Button size="small" variant="outlined" disabled={loading} onClick={()=>openLeadEdit(team)}>{team.leadUserId?"Change lead":"Assign lead"}</Button></TableCell>
+                </TableRow>;
+              })}{!teams.length&&<TableRow><TableCell colSpan={5}>No teams configured.</TableCell></TableRow>}</TableBody>
+            </Table></TableContainer>
           </Paper>
         </Stack>
       )}
@@ -337,6 +359,34 @@ export default function Operations() {
           ))}
         </Stack>
       )}
+
+      <Dialog open={Boolean(userEdit)} onClose={()=>!editSaving&&setUserEdit(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Edit user</DialogTitle>
+        <DialogContent sx={{pt:"16px !important"}}>{userEdit&&<Stack spacing={2} sx={{pt:1}}>
+          <Typography fontWeight={700}>{userEdit.item.displayName || userEdit.item.email}</Typography>
+          <Alert severity="info">Role, team and status changes take effect only when you save.</Alert>
+          {editError&&<Alert severity="error">{editError}</Alert>}
+          <TextField select label="Role" value={userEdit.role} disabled={editSaving} onChange={e=>setUserEdit(s=>({...s,role:e.target.value}))}>{roles.map(r=><MenuItem key={r} value={r}>{roleLabel(r)}</MenuItem>)}</TextField>
+          <TextField select label="Team" value={userEdit.teamId} disabled={editSaving} onChange={e=>setUserEdit(s=>({...s,teamId:e.target.value}))}><MenuItem value="">No team</MenuItem>{teams.map(t=><MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}{userEdit.teamId&&!teams.some(t=>t.id===userEdit.teamId)&&<MenuItem value={userEdit.teamId} disabled>Unavailable team</MenuItem>}</TextField>
+          <TextField select label="Account status" value={userEdit.status} disabled={editSaving||userEdit.item.status==="INVITED"||userEdit.item.id===user?.id} onChange={e=>setUserEdit(s=>({...s,status:e.target.value}))}>{userEdit.item.status==="INVITED"&&<MenuItem value="INVITED">Invited</MenuItem>}<MenuItem value="ACTIVE">Active</MenuItem><MenuItem value="SUSPENDED">Suspended</MenuItem></TextField>
+        </Stack>}</DialogContent>
+        <DialogActions><Button disabled={editSaving} onClick={()=>setUserEdit(null)}>Cancel</Button><Button variant="contained" disabled={editSaving||!userChanged} onClick={saveUserEdit}>{editSaving?"Saving…":"Save changes"}</Button></DialogActions>
+      </Dialog>
+      <Dialog open={Boolean(leadEdit)} onClose={()=>!editSaving&&setLeadEdit(null)} fullWidth maxWidth="sm">
+        <DialogTitle>{leadEdit?.team.leadUserId?"Change team lead":"Assign team lead"}</DialogTitle>
+        <DialogContent sx={{pt:"16px !important"}}>{leadEdit&&<Stack spacing={2} sx={{pt:1}}>
+          <Typography fontWeight={700}>{leadEdit.team.name}</Typography>
+          <Typography variant="body2" color="text.secondary">Current lead: {users.find(u=>u.id===leadEdit.team.leadUserId)?.displayName || users.find(u=>u.id===leadEdit.team.leadUserId)?.email || (leadEdit.team.leadUserId?"Unavailable":"Not assigned")}</Typography>
+          {editError&&<Alert severity="error">{editError}</Alert>}
+          {!users.some(u=>eligibleLead(u,leadEdit.team))&&<Alert severity="warning">No eligible active members. Add an eligible user to this team and save their user settings first.</Alert>}
+          <TextField select label="New team lead" value={leadEdit.leadUserId} disabled={editSaving} onChange={e=>setLeadEdit(s=>({...s,leadUserId:e.target.value}))}>
+            <MenuItem value="">No designated lead</MenuItem>{users.filter(u=>eligibleLead(u,leadEdit.team)).map(u=><MenuItem key={u.id} value={u.id}>{u.displayName || u.email} · {roleLabel(u.role)}</MenuItem>)}
+            {leadEdit.leadUserId&&!users.some(u=>u.id===leadEdit.leadUserId&&eligibleLead(u,leadEdit.team))&&<MenuItem disabled value={leadEdit.leadUserId}>Unavailable lead</MenuItem>}
+          </TextField>
+          <Typography variant="caption">Existing clinical request owners are not automatically reassigned when the team lead changes.</Typography>
+        </Stack>}</DialogContent>
+        <DialogActions><Button disabled={editSaving} onClick={()=>setLeadEdit(null)}>Cancel</Button><Button variant="contained" disabled={editSaving||!leadEdit||(leadEdit.leadUserId||null)===(leadEdit.team.leadUserId||null)} onClick={saveLeadEdit}>{editSaving?"Saving…":"Save lead"}</Button></DialogActions>
+      </Dialog>
 
       <Dialog open={inviteOpen} onClose={() => setInviteOpen(false)} fullWidth maxWidth="sm">
         <DialogTitle>Invite User</DialogTitle>
