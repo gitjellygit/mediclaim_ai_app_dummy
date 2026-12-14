@@ -12,6 +12,8 @@ function eventDate(result, fallback = new Date()) {
 
 export function classifyRemittanceFinancialEvent(result = {}) {
   const explicit = String(result.financialEventType || "").toUpperCase();
+  // CLP status 22 is a reversal even when a payer supplies a positive magnitude.
+  if (String(result.claimStatusCode || "").trim() === "22") return "REVERSAL";
   if (["PAYMENT", "REVERSAL", "REPLACEMENT"].includes(explicit)) return explicit;
 
   const paid = Number(result.paidAmount);
@@ -45,7 +47,10 @@ export async function assertLedgerBalance(tx, { organizationId, claimId, paidAmo
 }
 
 async function validateCorrection(tx, { organizationId, claimId, result, eventType, claimAmountCents, sourceTransactionId }) {
-  if (eventType === "PAYMENT") return;
+  if (eventType === "PAYMENT") {
+    if (result.replacesTransactionId) throw reviewRequired("Payment cannot carry correction correlation");
+    return;
+  }
   const priorId = String(result.replacesTransactionId || "").trim();
   if (!priorId || priorId === sourceTransactionId) throw reviewRequired("Correction requires explicit original transaction correlation");
   const prior = await tx.financialEvent.findFirst({
@@ -59,6 +64,7 @@ async function validateCorrection(tx, { organizationId, claimId, result, eventTy
   });
   const linked = related.filter(event => event.metadata?.replacesTransactionId === priorId && event.sourceTransactionId !== sourceTransactionId);
   const original = moneyCents(prior.amount);
+  if (original <= 0n) throw reviewRequired("Original payment must have positive cash");
   if (eventType === "REVERSAL") {
     // Only full, explicitly linked offsets are supported. Partial reversals need review.
     if (claimAmountCents !== -original || linked.length) throw reviewRequired("Reversal must offset the original payment exactly and only once");
@@ -87,7 +93,10 @@ async function createEventOnce(tx, data) {
     }
   });
   if (existing) {
-    if (existing.eventType !== data.eventType || moneyCents(existing.amount, { allowNegative: true }) !== moneyCents(data.amount, { allowNegative: true }) || (existing.metadata?.replacesTransactionId || null) !== (data.metadata?.replacesTransactionId || null)) {
+    if (existing.claimId !== data.claimId || existing.sourceTransactionId !== data.sourceTransactionId ||
+        (existing.metadata?.paymentReference || null) !== (data.metadata?.paymentReference || null) ||
+        (existing.metadata?.claimStatusCode || null) !== (data.metadata?.claimStatusCode || null) ||
+        existing.eventType !== data.eventType || moneyCents(existing.amount, { allowNegative: true }) !== moneyCents(data.amount, { allowNegative: true }) || (existing.metadata?.replacesTransactionId || null) !== (data.metadata?.replacesTransactionId || null)) {
       const error = new Error("Conflicting financial event replay requires review");
       error.code = "FINANCIAL_LEDGER_CONFLICT";
       throw error;
@@ -117,6 +126,10 @@ export async function postEraFinancialEvents(
 
   // Validate every amount before performing writes. Unknown is not zero.
   const eventType = classifyRemittanceFinancialEvent(result);
+  const explicit = String(result.financialEventType || "").toUpperCase();
+  if (explicit && explicit !== eventType) throw reviewRequired("Conflicting ERA financial event classification");
+  if (explicit && !["PAYMENT", "REVERSAL", "REPLACEMENT"].includes(explicit)) throw reviewRequired("Unknown ERA financial event classification");
+  if (eventType === "PAYMENT" && result.replacesTransactionId) throw reviewRequired("Payment cannot carry correction correlation");
   const claimAmountCents = signedClaimAmount(result, eventType);
   for (const adjustment of result.providerAdjustments || []) {
     moneyCents(adjustment?.amount, { allowNegative: true });
