@@ -118,6 +118,7 @@ function percentageTermApproved(contract) {
   return (
     contract?.pricingReviewStatus === "APPROVED" &&
     Boolean(contract?.pricingSourceDocumentId) &&
+    (contract.sourceDocuments || []).some(doc => doc.id === contract.pricingSourceDocumentId) &&
     Boolean(contract?.pricingSourcePage || contract?.pricingSourceClause) &&
     Boolean(contract?.pricingReviewedByUserId) &&
     Boolean(contract?.pricingReviewedAt)
@@ -229,6 +230,7 @@ function calculatePercentMedicareAllowance(claim, serviceLines, contract) {
     return { available: false, reason: "MEDICARE_SCHEDULE_MISSING" };
   }
 
+  if (schedule.status !== "ACTIVE" || (contract.organizationId && schedule.organizationId !== contract.organizationId) || !schedule.locality || !schedule.source) return { available: false, reason: "MEDICARE_SCHEDULE_NOT_VERIFIED" };
   const dos = claimDate(claim);
   if (!dos) {
     return { available: false, reason: "CLAIM_SERVICE_DATE_MISSING" };
@@ -259,6 +261,7 @@ function calculatePercentMedicareAllowance(claim, serviceLines, contract) {
     };
   }
 
+  if ((claim.serviceLines || []).some(line => [line.serviceDateFrom, line.serviceDateTo].filter(Boolean).some(value => { const date = new Date(value); return Number.isNaN(date.getTime()) || date < scheduleFrom || (scheduleTo && date > scheduleTo) || date.getUTCFullYear() !== Number(schedule.year); }))) return { available: false, reason: "MEDICARE_SCHEDULE_NOT_EFFECTIVE_FOR_DOS" };
   const rateLines = Array.isArray(schedule.lines) ? schedule.lines : [];
   let expectedCents = 0n;
   const calculatedLines = [];
