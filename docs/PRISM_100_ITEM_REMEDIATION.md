@@ -117,3 +117,8 @@ PR #246 merged with passing Automated Tests and CodeQL. #043 merged implementati
 New correction guards branch requires a matching original claim payment, exact full reversal, and a single replacement after reversal. First-post route locks claim row and verifies stored cash matches ledger inside its transaction. No inferred opening balances.
 
 Remaining #044: subsequent live ERA retrieval/posting, verified legacy balance reconciliation, transactional integration tests, hosted verification. Current count: 11 merged implementation, 89 not fully merged (including #044).
+
+
+## Batch 3B subsequent ERA — 2026-12-14
+
+#247 merged with green CI. New branch adds bounded discovery excluding already posted ERA transactions, positive subsequent posting for reconciled active recovery cases, cumulative recovery credit without shrinking original variance, and confirmed UI action. Reversals, replacements, ambiguous or incomplete searches, changed adjudication basis and unmatched legacy balances remain blocked for review. CI pending. #044 remains partial until live correction correlation, verified legacy balance handling and database integration acceptance are completed. 11/100 merged implementation.
