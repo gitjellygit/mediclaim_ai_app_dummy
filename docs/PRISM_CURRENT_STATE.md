@@ -1,6 +1,6 @@
 # PRISM current state
 
-> **Snapshot date:** 2026-12-11
+> **Snapshot date:** 2026-12-14
 >
 > This file is a handoff snapshot, not a substitute for live GitHub. At the start of every new session, verify `main`, open PRs, CI, and deployment state before acting.
 
@@ -9,22 +9,20 @@
 Snapshot main SHA:
 
 ```text
-5dc5718595ef6474ff2c581c6fe74bb465d18527
+0362fdf25d4971942046a429df31a066a3dc363c
 ```
 
 Snapshot latest main commit:
 
 ```text
-Batch 3B financial ledger foundation (#246)
+AWS S3 SDK update (#250)
 ```
 
 **Always re-check this live.**
 
 ## Active work at this snapshot
 
-PR #246 merged after fresh Automated Tests and CodeQL passed, including the React Router security update. #043 has merged implementation; #044 remains partial.
-
-New branch `batch3/ledger-correlation-guards` strengthens correction correlation and transaction-time balance checks. Subsequent ERA retrieval/posting and verified legacy balance reconciliation remain open. No hosted deployment performed.
+#247, #248 and #250 merged; #249 closed after CI failure. 11/100 merged implementation. Branch `batch3/subsequent-era` proposes positive additional ERA posting for reconciled active recovery cases with cumulative recovery accounting and a confirmed UI action. Fresh CI pending. Historical balance migration, live reversal/replacement correlation and database integration acceptance remain open. No Hostinger deployment.
 
 ## Remediation items already merged
 
