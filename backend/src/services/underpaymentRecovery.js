@@ -51,7 +51,7 @@ export function expectedPaymentFromClaim(claim, contractCalculation = null) {
       sourceTransactionId: null,
       expectedPaymentSource: "CONTRACT_FEE_SCHEDULE",
       expectedPaymentBasis: "CONTRACT_VERIFIED",
-      contractComplianceVerified: true,
+      contractComplianceVerified: variance.varianceAmount === 0,
       contractId: contractCalculation.contractId,
       calculationSnapshot: contractCalculation,
       hasUnderpayment: variance.varianceAmount > 0
@@ -65,7 +65,7 @@ export function expectedPaymentFromClaim(claim, contractCalculation = null) {
   const expected =
     response.expectedPayerPayment ??
     response.approvedAmount ??
-    claim?.approvedAmount ??
+    (claim?.fieldProvenance?.approvedAmount?.verified === true ? claim.approvedAmount : null) ??
     null;
 
   if (expected == null || claim?.paidAmount == null) return null;
@@ -118,7 +118,7 @@ export async function resolveUnderpaymentExpectation(
       organizationId: claim.organizationId,
       status: "ACTIVE"
     },
-    include: { feeScheduleLines: true },
+    include: { feeScheduleLines: { include: { sourceDocument: true } } },
     orderBy: { effectiveFrom: "desc" }
   });
 
