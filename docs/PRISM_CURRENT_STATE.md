@@ -161,3 +161,6 @@ A fresh PRISM work session should begin with:
 ## CI follow-up — 2026-12-11
 
 PR #246 passed backend tests and CodeQL but failed the frontend production audit on React Router 7.18.4. Router and router-dom were updated to 7.18.5 with matching published lockfile metadata. Fresh Automated Tests and CodeQL passed; #246 merged. No deployment.
+
+
+PR #253 merged with passing Automated Tests and CodeQL (cae3d258). Count: 17/100 merged implementation. #044 follow-up branch adds conservative CLP status 22 reversal classification, conflicting classification and replay evidence guards, and regression scenarios. Live correction correlation, verified historical reconciliation and database transaction acceptance remain open. No hosted deployment; fresh CI required.

@@ -258,3 +258,32 @@ test("subsequent recovery rejects unreconciled legacy amounts and terminal cases
   }
   assert.throws(() => subsequentRecoveryUpdate(initial, 600, 600), { code: "FINANCIAL_LEDGER_CONFLICT" });
 });
+
+test("#044 status 22 is a reversal even with positive magnitude and requires correlation", async () => {
+  const tx = fakeTx();
+  const post = result => postEraFinancialEvents(tx, { organizationId: "org-1", claimId: "claim-1", result });
+  await post({ transactionId: "ORIG-22", paidAmount: 1000 });
+  await post({ transactionId: "ADD-22", paidAmount: 200 });
+  await assert.rejects(post({ transactionId: "UNLINKED-22", claimStatusCode: "22", paidAmount: 1000 }), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  const reversal = await post({ transactionId: "REV-22", claimStatusCode: "22", paidAmount: 1000, replacesTransactionId: "ORIG-22" });
+  assert.equal(reversal.cumulativeClaimPaidAmount, 200);
+  const corrected = await post({ transactionId: "REP-22", paidAmount: 900, replacesTransactionId: "ORIG-22" });
+  assert.equal(corrected.cumulativeClaimPaidAmount, 1100);
+  const replay = await post({ transactionId: "REP-22", paidAmount: 900, replacesTransactionId: "ORIG-22" });
+  assert.equal(replay.claimEventCreated, false);
+  assert.equal(replay.cumulativeClaimPaidAmount, 1100);
+  assert.equal(tx._events.length, 4);
+});
+
+test("#044 conflicting correction classification and altered replay evidence are rejected", async () => {
+  const tx = fakeTx();
+  const post = result => postEraFinancialEvents(tx, { organizationId: "org-1", claimId: "claim-1", result });
+  await post({ transactionId: "BASE", paidAmount: 100, paymentReference: "EFT-A" });
+  for (const result of [
+    { transactionId: "BASE", paidAmount: 100, paymentReference: "EFT-B" },
+    { transactionId: "BAD", paidAmount: 100, claimStatusCode: "22", financialEventType: "PAYMENT" },
+    { transactionId: "BAD", paidAmount: 100, financialEventType: "PAYMENT", replacesTransactionId: "BASE" },
+    { transactionId: "BAD", paidAmount: 100, financialEventType: "UNKNOWN" }
+  ]) await assert.rejects(post(result), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  assert.equal(tx._events.length, 1);
+});

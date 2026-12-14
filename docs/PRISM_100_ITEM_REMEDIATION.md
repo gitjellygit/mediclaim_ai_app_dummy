@@ -132,3 +132,6 @@ Remaining #044: subsequent live ERA retrieval/posting, verified legacy balance r
 ## Advanced pricing reintegration — 2026-12-14
 
 #252 merged with green CI (#033/#035/#040). Count 14/100 merged implementation. Active branch integrates #036 percentage Medicare/charge, #037 reviewed provisions, and #038 explicit manual-review-only institutional/alternative pricing. Golden calculations restored and priority ambiguity blocked. Fresh CI pending. Medicare reference locality is contract-selected, not independently verified against provider geography; production CMS reference ingestion/review and actual institutional pricing remain outside this batch. No deployment.
+
+
+PR #253 merged with passing Automated Tests and CodeQL (cae3d258). Count: 17/100 merged implementation. #044 follow-up branch adds conservative CLP status 22 reversal classification, conflicting classification and replay evidence guards, and regression scenarios. Live correction correlation, verified historical reconciliation and database transaction acceptance remain open. No hosted deployment; fresh CI required.
