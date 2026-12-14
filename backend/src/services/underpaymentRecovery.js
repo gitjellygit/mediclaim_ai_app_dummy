@@ -89,7 +89,9 @@ export function expectedPaymentFromClaim(claim, contractCalculation = null) {
           contractVersion: contractCalculation.contractVersion || null,
           contractualAllowedAmount: contractCalculation.contractualAllowedAmount ?? null,
           unmatchedLines: contractCalculation.unmatchedLines || [],
-          candidateContracts: contractCalculation.candidateContracts || []
+          candidateContracts: contractCalculation.candidateContracts || [],
+          reviewPath: contractCalculation.reviewPath || null,
+          pricingMethod: contractCalculation.pricingMethod || null
         }
       : {
           contractCalculationAvailable: false,
@@ -118,7 +120,7 @@ export async function resolveUnderpaymentExpectation(
       organizationId: claim.organizationId,
       status: "ACTIVE"
     },
-    include: { feeScheduleLines: { include: { sourceDocument: true } } },
+    include: { feeScheduleLines: { include: { sourceDocument: true } }, provisions: { include: { sourceDocument: true }, orderBy: { priority: "asc" } }, medicareRateSchedule: { include: { lines: true } }, sourceDocuments: true },
     orderBy: { effectiveFrom: "desc" }
   });
 
