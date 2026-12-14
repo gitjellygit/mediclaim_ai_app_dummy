@@ -209,3 +209,28 @@ export async function postEraFinancialEvents(
     cumulativeClaimPaidAmount: Number(moneyFromCents(cumulative))
   };
 }
+
+/** Preserve the original shortfall and credit only newly evidenced payer cash. */
+export function subsequentRecoveryUpdate(recovery, currentPaid, newPaid, now = new Date()) {
+  if (!recovery || !["OPEN", "REVIEWING", "DISPUTE_PREPARED", "DISPUTE_SUBMITTED"].includes(recovery.status)) {
+    throw reviewRequired("Subsequent ERA requires an active, reconciled recovery case");
+  }
+  const expected = moneyCents(recovery.expectedPayerPayment);
+  const prior = moneyCents(currentPaid);
+  const next = moneyCents(newPaid);
+  const original = moneyCents(recovery.varianceAmount);
+  const recovered = moneyCents(recovery.recoveredAmount);
+  if (moneyCents(recovery.actualPaidAmount) !== prior ||
+      expected - prior !== original - recovered || next <= prior ||
+      recovered > original || prior >= expected) {
+    throw reviewRequired("Recovery amounts do not reconcile to existing payer cash");
+  }
+  const remaining = expected > next ? expected - next : 0n;
+  const credit = original - remaining;
+  return {
+    actualPaidAmount: moneyFromCents(next),
+    recoveredAmount: moneyFromCents(credit),
+    status: remaining === 0n ? "RECOVERED" : recovery.status,
+    resolvedAt: remaining === 0n ? now : null
+  };
+}

@@ -1337,3 +1337,26 @@ test("#043 - 835 provider adjustments remain separate from claim adjustments", (
   });
   assert.ok(result.adjustments.every((item) => item.scope !== "PROVIDER"));
 });
+
+test("#044 subsequent discovery skips posted ERA IDs and rejects incomplete searches", async () => {
+  const requests = [];
+  let incomplete = false;
+  const connector = createStediTestConnector({
+    env: { STEDI_TEST_API_KEY: "test-key" },
+    fetchImpl: async (url) => {
+      requests.push(String(url));
+      const item = id => ({ transactionId: id, direction: "INBOUND", status: "succeeded", transactionType: "835", x12: { metadata: { transaction: { transactionSetIdentifier: "835" } } } });
+      const payload = String(url).includes("polling/transactions")
+        ? { items: [item("OLD"), item("NEW")], ...(incomplete ? { nextPageToken: "more" } : {}) }
+        : { transactions: [{ detailInfo: [{ paymentInfo: [{ claimPaymentInfo: { patientControlNumber: "PCN-NEXT", claimPaymentAmount: "100" } }] }] }] };
+      return { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(payload) };
+    }
+  });
+  const context = { expectedPatientControlNumber: "PCN-NEXT", excludedTransactionIds: ["OLD"] };
+  const result = await connector.getRemittance(claim, context);
+  assert.equal(result.status, "POSTED");
+  assert.equal(result.transactionId, "NEW");
+  assert.ok(!requests.some(url => url.includes("/OLD/")));
+  incomplete = true;
+  assert.equal((await connector.getRemittance(claim, context)).status, "NEEDS_REVIEW");
+});

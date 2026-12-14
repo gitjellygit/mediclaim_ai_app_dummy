@@ -20,7 +20,7 @@ import { assertExpectedClaimStatus } from "../services/claimStateCas.js";
 import { createPayerConnector, createPayerConnectorForClaim, payerConnectorStatusForClaim } from "../services/payerGateway.js";
 import { findActiveDenialCase } from "../services/denialCaseLifecycle.js";
 import { resolveUnderpaymentExpectation } from "../services/underpaymentRecovery.js";
-import { assertLedgerBalance, postEraFinancialEvents } from "../services/financialLedger.js";
+import { assertLedgerBalance, classifyRemittanceFinancialEvent, postEraFinancialEvents, subsequentRecoveryUpdate } from "../services/financialLedger.js";
 import { requirePermission } from "../middleware/auth.js";
 import { PERMISSIONS, hasPermission } from "../security/permissions.js";
 import { minimumNecessaryClaim } from "../security/phiView.js";
@@ -1137,12 +1137,16 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
       });
     }
 
-    if (claim.remittanceStatus === "POSTED") {
-      return res.json({
-        unchanged: true,
-        message: "Remittance is already posted",
-        claim: sanitizeClaimPayerTransactions(claim)
-      });
+    const subsequent = claim.remittanceStatus === "POSTED";
+    if (subsequent && !hasPermission(req.user, PERMISSIONS.FINANCIAL_EDIT)) {
+      return res.status(403).json({ error: "Financial edit permission is required to post additional payments" });
+    }
+    const postedTransactions = subsequent ? await prisma.payerTransaction.findMany({
+      where: { claimId: claim.id, transactionType: "REMITTANCE", status: "POSTED" },
+      select: { transactionId: true }
+    }) : [];
+    if (subsequent && !postedTransactions.length) {
+      return res.status(409).json({ error: "Historical remittance requires reconciliation", code: "ERA_LEDGER_REVIEW_REQUIRED" });
     }
 
     const connectorStatus = payerConnectorStatusForClaim(claim);
@@ -1178,7 +1182,8 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
     const connector = createPayerConnectorForClaim(claim);
     const result = await connector.getRemittance(claim, {
       expectedPatientControlNumber,
-      startDateTime: claim.claimSubmissionDate || null
+      startDateTime: claim.claimSubmissionDate || null,
+      excludedTransactionIds: postedTransactions.map(item => item.transactionId)
     });
 
     if (["NOT_AVAILABLE", "NOT_FOUND"].includes(result.status)) {
@@ -1197,7 +1202,7 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
         available: true,
         needsReview: true,
         message:
-          "Multiple 835 ERA transactions match this claim. Review the candidate transactions before posting.",
+          "Multiple or incompletely searched 835 ERA transactions require review before posting.",
         result: stripSensitivePayerPayload(result),
         claim: sanitizeClaimPayerTransactions(claim)
       });
@@ -1244,8 +1249,12 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
       });
     }
 
-    // First-post ledger only. Do not infer opening balances or overwrite legacy cash.
-    if (result.paidAmount == null || Number(claim.paidAmount || 0) !== 0 || (result.providerAdjustments || []).some((item) => item.amount == null)) {
+    // Corrections and denied subsequent ERAs require evidence review, not guessed offsets.
+    if (result.paidAmount == null || (!subsequent && Number(claim.paidAmount || 0) !== 0) ||
+        classifyRemittanceFinancialEvent(result) !== "PAYMENT" ||
+        String(result.claimStatusCode || "") === "22" ||
+        (subsequent && (Number(result.paidAmount) <= 0 || String(result.claimStatusCode || "") === "4")) ||
+        (result.providerAdjustments || []).some((item) => item.amount == null)) {
       return res.status(409).json({
         error: "Missing ERA amounts or existing payment history require reconciliation review before ledger posting.",
         code: "ERA_LEDGER_REVIEW_REQUIRED"
@@ -1257,7 +1266,7 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
       (item) => item?.reasonCode || item?.reason
     );
     const isDeniedEra = String(result.claimStatusCode || "") === "4";
-    const expectation = !isDeniedEra
+    const expectation = !isDeniedEra && !subsequent
       ? await resolveUnderpaymentExpectation(prisma, claim, {
           payerExpectedPayment: result.expectedPayerPayment ?? result.approvedAmount ?? null,
           actualPaidAmount: result.paidAmount,
@@ -1279,7 +1288,7 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
       posted = await prisma.$transaction(async (tx) => {
       // Serialize ledger writes for this claim and recheck its current balance.
       const locked = await tx.$queryRaw`SELECT "id", "paidAmount", "remittanceStatus" FROM "Claim" WHERE "id" = ${claim.id} AND "organizationId" = ${claim.organizationId} AND "deletedAt" IS NULL FOR UPDATE`;
-      if (locked.length !== 1 || locked[0].remittanceStatus === "POSTED") {
+      if (locked.length !== 1 || locked[0].remittanceStatus !== claim.remittanceStatus) {
         const error = new Error("Claim payment state changed before posting");
         error.code = "FINANCIAL_LEDGER_CONFLICT";
         throw error;
@@ -1289,10 +1298,33 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
         claimId: claim.id,
         paidAmount: locked[0].paidAmount
       });
-      if (currentCash !== 0) {
+      if ((!subsequent && currentCash !== 0) || moneyCents(currentCash) !== moneyCents(claim.paidAmount ?? 0)) {
         const error = new Error("Existing payment requires reconciliation");
         error.code = "FINANCIAL_LEDGER_CONFLICT";
         throw error;
+      }
+      let recoveryUpdate = null;
+      if (subsequent) {
+        const previous = await tx.underpaymentCase.findUnique({ where: { claimId: claim.id } });
+        // Do not silently revise the original adjudication basis with another ERA.
+        if (!previous || !result.paymentReference ||
+            (result.expectedPayerPayment != null && moneyCents(result.expectedPayerPayment) !== moneyCents(previous.expectedPayerPayment)) ||
+            (result.allowedAmount != null && (claim.allowedAmount == null || moneyCents(result.allowedAmount) !== moneyCents(claim.allowedAmount))) ||
+            (result.patientResponsibility != null && (claim.patientResponsibility == null || moneyCents(result.patientResponsibility) !== moneyCents(claim.patientResponsibility)))) {
+          const error = new Error("Subsequent adjudication requires review");
+          error.code = "FINANCIAL_LEDGER_CONFLICT";
+          throw error;
+        }
+        const priorLedger = await tx.financialEvent.findMany({
+          where: { organizationId: claim.organizationId, claimId: claim.id, eventType: { in: ["PAYMENT", "REPLACEMENT", "REVERSAL"] } }
+        });
+        if (!priorLedger.length || priorLedger.some(event => event.metadata?.paymentReference === result.paymentReference)) {
+          const error = new Error("Payment reference is missing or already recorded");
+          error.code = "FINANCIAL_LEDGER_CONFLICT";
+          throw error;
+        }
+        const projected = Number(currentCash) + Number(result.paidAmount);
+        recoveryUpdate = subsequentRecoveryUpdate(previous, currentCash, Math.round(projected * 100) / 100, now);
       }
       const transaction = await tx.payerTransaction.create({
         data: {
@@ -1324,7 +1356,7 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
         now
       });
       // A pre-existing ledger is not safe to overwrite through the first-post route.
-      if (moneyCents(ledger.cumulativeClaimPaidAmount) !== moneyCents(result.paidAmount)) {
+      if (moneyCents(ledger.cumulativeClaimPaidAmount) !== moneyCents(currentCash) + moneyCents(result.paidAmount)) {
         const error = new Error("Existing ledger requires reconciliation review");
         error.code = "FINANCIAL_LEDGER_CONFLICT";
         throw error;
@@ -1335,7 +1367,7 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
         remittanceStatus: "POSTED",
         remittanceReceivedAt: now,
         paidAmount: ledger.cumulativeClaimPaidAmount,
-        patientResponsibility: result.patientResponsibility,
+        patientResponsibility: subsequent ? claim.patientResponsibility : result.patientResponsibility,
         paymentReference: result.paymentReference || result.transactionId,
         fieldProvenance: mergeProvenance(
           claim.fieldProvenance,
@@ -1359,7 +1391,7 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
           )
         )
       };
-      if (result.allowedAmount != null) {
+      if (!subsequent && result.allowedAmount != null) {
         financialUpdates.allowedAmount = result.allowedAmount;
         financialUpdates.approvedAmount = result.allowedAmount;
       }
@@ -1433,7 +1465,9 @@ router.post("/:id/journey/remittance/refresh", requirePermission(PERMISSIONS.PAY
         where: { claimId: claim.id }
       });
 
-      if (
+      if (recoveryUpdate) {
+        underpaymentCase = await tx.underpaymentCase.update({ where: { claimId: claim.id }, data: { ...recoveryUpdate, sourceTransactionId: result.transactionId } });
+      } else if (
         !isDeniedEra &&
         expectation != null &&
         result.paidAmount != null &&

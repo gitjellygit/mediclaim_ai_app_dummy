@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   assertLedgerBalance,
+  subsequentRecoveryUpdate,
   classifyRemittanceFinancialEvent,
   postEraFinancialEvents
 } from "../src/services/financialLedger.js";
@@ -234,4 +235,26 @@ test("legacy cash without ledger evidence requires review", async () => {
   const tx = fakeTx();
   await assert.rejects(assertLedgerBalance(tx, { organizationId: "org-1", claimId: "legacy", paidAmount: 500 }), { code: "FINANCIAL_LEDGER_CONFLICT" });
   assert.equal(tx._events.length, 0);
+});
+
+
+test("subsequent payments preserve original variance and credit only new cash", () => {
+  const initial = { status: "OPEN", expectedPayerPayment: 1000, actualPaidAmount: 600, varianceAmount: 400, recoveredAmount: 0 };
+  const partial = subsequentRecoveryUpdate(initial, 600, 900);
+  assert.equal(partial.recoveredAmount, "300.00");
+  assert.equal(partial.status, "OPEN");
+  assert.equal(partial.resolvedAt, null);
+  const final = subsequentRecoveryUpdate({ ...initial, ...partial }, 900, 1100);
+  assert.equal(final.actualPaidAmount, "1100.00");
+  assert.equal(final.recoveredAmount, "400.00");
+  assert.equal(final.status, "RECOVERED");
+  assert.ok(final.resolvedAt instanceof Date);
+});
+
+test("subsequent recovery rejects unreconciled legacy amounts and terminal cases", () => {
+  const initial = { status: "OPEN", expectedPayerPayment: 1000, actualPaidAmount: 600, varianceAmount: 400, recoveredAmount: 0 };
+  for (const item of [{ ...initial, recoveredAmount: 50 }, { ...initial, actualPaidAmount: 500 }, { ...initial, status: "CLOSED" }, null]) {
+    assert.throws(() => subsequentRecoveryUpdate(item, 600, 900), { code: "FINANCIAL_LEDGER_CONFLICT" });
+  }
+  assert.throws(() => subsequentRecoveryUpdate(initial, 600, 600), { code: "FINANCIAL_LEDGER_CONFLICT" });
 });

@@ -21,12 +21,12 @@ The current-state file is intentionally compact and should be refreshed after
 meaningful merges, deployment changes, architecture decisions, or a change in
 the active remediation batch.
 
-## Development checkpoint — 2026-12-11
+## Development checkpoint — 2026-12-14
 
-- PR #246 merged after Automated Tests and CodeQL passed, including React Router 7.18.5 security update. Main snapshot: `5dc5718595ef6474ff2c581c6fe74bb465d18527`.
-- Remediation: 11/100 merged implementation (#043 added); #044 remains partial. No hosted acceptance verification performed.
-- Batch 3B follow-up: branch `batch3/ledger-correlation-guards` adds explicit original-payment correlation, full reversal/replacement guards, and transaction-time claim balance verification. CI pending.
-- Next: safely support subsequent ERA retrieval and posting, including candidate selection, verified historical opening balances, cumulative recovery calculations and end-to-end database tests. Then reconcile retained contract batches.
+- Main: #247 ledger correlation and balance guards merged, #248 React Router and #250 S3 SDK updates merged; #249 rate-limiter major upgrade closed after CI failure.
+- 11/100 merged implementation; #044 remains partial. No hosted verification.
+- Active branch `batch3/subsequent-era`: bounded new-ERA discovery, confirmed UI action, ledger-backed positive subsequent payments for reconciled active recovery cases, cumulative recovery credit. CI pending.
+- Remaining #044: live correction/reversal correlation, verified legacy opening balances, transactional integration and hosted verification. Then integrate retained contract batches.
 
 **Maintenance rule:** Each meaningful code or deployment PR must update this README checkpoint and the relevant current-state/tracker entries. Record tested/merged/deployed states separately; verify GitHub live before relying on a snapshot.
 
