@@ -2632,6 +2632,23 @@ export default function ClaimJourney() {
                         </Alert>
                       )}
 
+                    {externalPayerConnected && externalRemittanceSupported && (
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        startIcon={<Refresh />}
+                        disabled={action !== ""}
+                        onClick={async () => {
+                          const confirmed = await confirmDialog(
+                            "Check for an additional 835 ERA and post a verified new payment? Existing remittances are not overwritten.",
+                            { title: "Check additional payment" }
+                          );
+                          if (confirmed) await checkConnectedRemittance();
+                        }}
+                      >
+                        {action === "remittance" ? "Checking 835..." : "Check Additional 835 ERA"}
+                      </Button>
+                    )}
                     <Button
                       variant="outlined"
                       size="small"
