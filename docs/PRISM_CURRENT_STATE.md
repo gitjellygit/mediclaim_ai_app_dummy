@@ -9,20 +9,20 @@
 Snapshot main SHA:
 
 ```text
-3d4e5567672bb1d6dc4d13d45927223c86f2949f
+cab763a3277ba92f76c40a1b4d0b127ad46e53d6
 ```
 
 Snapshot latest main commit:
 
 ```text
-Subsequent ERA payments (#251)
+Contract intelligence (#252)
 ```
 
 **Always re-check this live.**
 
 ## Active work at this snapshot
 
-#251 merged with green CI. 11/100 merged implementation; #044 remains partial. Active branch `batch2/contract-intelligence-current` reconciles #033/#035/#040 with approved term provenance. Fresh CI pending. Hostinger deployment deferred until all 100 items and consolidated regression are complete.
+#252 merged with green CI. 14/100 merged implementation, #044 partial. Active advanced pricing branch `batch2/advanced-pricing-current` integrates #036–#038. Fresh CI pending; institutional and alternative methods remain manual-review-only, not automatically priced. No hosted deployment.
 
 ## Remediation items already merged
 
@@ -32,6 +32,9 @@ The following original 100-item checklist items have merged implementation:
 - #022 — explicit unavailable authoritative code-reference signal
 - #031 — contract allowance vs verified patient share vs expected payer liability
 - #032 — strict payer/contract identity behavior
+- #033 — scoped contract applicability
+- #035 — ambiguous contract and fee term detection
+- #040 — truthful expected payment basis
 - #034 — source provenance + human approval for executable contract terms
 - #039 — explicit zero-unit handling
 - #041 — ERA service-line reconciliation to original submitted line identity

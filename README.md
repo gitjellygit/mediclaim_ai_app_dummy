@@ -23,10 +23,10 @@ the active remediation batch.
 
 ## Development checkpoint — 2026-12-14
 
-- Main: #251 subsequent ERA payments merged with green CI; 11/100 merged implementation. #044 remains partial (live correction correlation and legacy balance reconciliation outstanding).
-- Active contract intelligence batch (#033/#035/#040): scope by product/group/network/TIN/POS, ambiguity detection, provenance-aware term selection and truthful payment basis. Fresh CI pending.
-- Next: advanced pricing #036–#038, finish #044, then remaining reconciliation and validation batches.
-- Hostinger deployment deferred until the 100-item program and consolidated regression testing are complete. Demo remains synthetic-only.
+- Main: #252 contract intelligence merged with green CI; 14/100 items with merged implementation. #044 remains partial.
+- Active batch `batch2/advanced-pricing-current` (#036–#038): percentage Medicare/charge pricing, reviewed clause calculations and explicit unsupported institutional/alternative pricing boundaries. Fresh CI pending.
+- Next: validate advanced pricing acceptance, finish #044, then #045–#050 and remaining claim validation.
+- Hostinger stays unchanged until consolidated regression and all 100 items are complete.
 
 **Maintenance rule:** Each meaningful code or deployment PR must update this README checkpoint and the relevant current-state/tracker entries. Record tested/merged/deployed states separately; verify GitHub live before relying on a snapshot.
 
