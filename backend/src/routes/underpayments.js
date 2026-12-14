@@ -218,6 +218,8 @@ router.post("/detect/:claimId", requirePermission(PERMISSIONS.RECOVERY_EDIT), as
       return res.status(409).json({
         error:
           "Expected payer payment is unknown. Contractual compliance cannot be verified until an applicable contract or payer-stated expectation is available.",
+        expectedPaymentBasis: "UNKNOWN",
+        contractComplianceVerified: false,
         code: "EXPECTED_PAYMENT_UNKNOWN"
       });
     }
