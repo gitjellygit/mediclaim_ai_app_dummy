@@ -127,3 +127,8 @@ Remaining #044: subsequent live ERA retrieval/posting, verified legacy balance r
 ## Contract intelligence reintegration — 2026-12-14
 
 #251 merged with green CI; #044 remains partial. Proposed #033/#035/#040 batch adds contract applicability dimensions, rejects unresolved higher-ranked scopes and tied terms, retains #034 approval requirements, and distinguishes contract-derived, payer-stated and unknown expectations. CI and hosted acceptance pending. 11/100 merged implementation; no deployment.
+
+
+## Advanced pricing reintegration — 2026-12-14
+
+#252 merged with green CI (#033/#035/#040). Count 14/100 merged implementation. Active branch integrates #036 percentage Medicare/charge, #037 reviewed provisions, and #038 explicit manual-review-only institutional/alternative pricing. Golden calculations restored and priority ambiguity blocked. Fresh CI pending. Medicare reference locality is contract-selected, not independently verified against provider geography; production CMS reference ingestion/review and actual institutional pricing remain outside this batch. No deployment.
