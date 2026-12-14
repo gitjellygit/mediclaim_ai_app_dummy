@@ -447,6 +447,7 @@ function approvedPercentageContract(overrides = {}) {
     referencePercent: 125,
     roundingMode: "HALF_UP",
     pricingSourceDocumentId: "pricing-doc-1",
+    sourceDocuments: [{ id: "pricing-doc-1" }],
     pricingSourcePage: 12,
     pricingSourceClause: "Section 5.3",
     pricingExtractionMethod: "AI_EXTRACTED",
@@ -481,6 +482,7 @@ test("#036 - percentage-of-Medicare uses exact schedule year locality percentage
         year: 2026,
         locality: "LOCALITY-01",
         source: "Synthetic CMS fixture",
+        status: "ACTIVE",
         effectiveFrom: "2026-01-01",
         effectiveTo: "2026-12-31",
         lines: [{
@@ -525,6 +527,7 @@ test("#036 - Medicare pricing fails closed on schedule year mismatch", () => {
         year: 2025,
         locality: "LOCALITY-01",
         source: "Synthetic CMS fixture",
+        status: "ACTIVE",
         effectiveFrom: "2025-01-01",
         effectiveTo: "2026-12-31",
         lines: [{
@@ -868,4 +871,12 @@ test("#038 - institutional fee-schedule claim is explicitly unsupported with rev
   assert.equal(result.reason, "INSTITUTIONAL_CONTRACT_CALCULATION_NOT_SUPPORTED");
   assert.equal(result.pricingMethod, "FEE_SCHEDULE");
   assert.equal(result.reviewPath, "CONTRACT_REVIEW");
+});
+
+test("advanced pricing blocks conflicting provision priority", () => {
+  const result = calculateContractExpectedPayment(claim({ serviceLines: [{ id: "line", cptHcpcsCode: "99215", units: 1, verified: true }] }), contract({
+    feeScheduleLines: [{ id: "fee", cptHcpcsCode: "99215", unitRate: "100" }],
+    provisions: [approvedProvision("MODIFIER_PERCENT", { modifier: "25", percent: 150 }), approvedProvision("LESSER_OF_CHARGE", { codes: ["99215"] })]
+  }));
+  assert.equal(result.reason, "AMBIGUOUS_CONTRACT_PROVISION_ORDER");
 });
