@@ -49,19 +49,51 @@ function payerMatchScore(contract, claim) {
   return 0;
 }
 
-export function selectApplicableContract(claim, contracts = []) {
-  const dos = claimDate(claim);
-  const candidates = contracts
-    .filter((contract) => String(contract.status || "").toUpperCase() === "ACTIVE")
-    .filter((contract) => inEffectiveWindow(contract, dos))
-    .map((contract) => ({ contract, score: payerMatchScore(contract, claim) }))
-    .filter((item) => item.score > 0)
-    .sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      return new Date(b.contract.effectiveFrom) - new Date(a.contract.effectiveFrom);
-    });
+function contractScopeResult(contract, claim) {
+  const missing = [], mismatched = [];
+  let specificity = 0;
+  for (const field of ["productType", "groupNumber", "networkStatus", "providerTin"]) {
+    if (!normalize(contract[field])) continue;
+    specificity++;
+    if (!normalize(claim?.[field]) || (field === "networkStatus" && ["UNKNOWN", "PENDING", "NOT_VERIFIED"].includes(normalize(claim[field])))) missing.push(field);
+    else if (normalize(contract[field]) !== normalize(claim[field])) mismatched.push(field);
+  }
+  if (normalize(contract.placeOfService)) {
+    specificity++;
+    const lines = claim?.serviceLines || [];
+    if (!lines.length || lines.some(line => line.verified === false || !normalize(line.placeOfService))) missing.push("placeOfService");
+    if (lines.some(line => line.verified !== false && normalize(line.placeOfService) && normalize(line.placeOfService) !== normalize(contract.placeOfService))) mismatched.push("placeOfService");
+  }
+  return { specificity, missing, mismatched, matches: !missing.length && !mismatched.length };
+}
 
-  return candidates[0]?.contract || null;
+function candidateSummary({ contract, payerScore, scope }) {
+  return { contractId: contract.id, contractName: contract.name, contractVersion: contract.version,
+    payerMatchScore: payerScore, applicabilitySpecificity: scope.specificity,
+    missingApplicability: scope.missing, mismatchedApplicability: scope.mismatched };
+}
+
+export function resolveApplicableContract(claim, contracts = []) {
+  const dos = claimDate(claim);
+  const dates = [dos, ...(claim?.serviceLines || []).flatMap(line => [line.serviceDateFrom, line.serviceDateTo]).filter(Boolean).map(value => new Date(value))];
+  if (!dos || dates.some(date => !date || Number.isNaN(date.getTime()))) return { status: "UNAVAILABLE", reason: "CLAIM_SERVICE_DATE_MISSING", contract: null, candidates: [] };
+  const candidates = contracts.filter(contract => String(contract.status || "").toUpperCase() === "ACTIVE")
+    .filter(contract => dates.every(date => inEffectiveWindow(contract, date)))
+    .map(contract => ({ contract, payerScore: payerMatchScore(contract, claim), scope: contractScopeResult(contract, claim) }))
+    .filter(item => item.payerScore > 0 && !item.scope.mismatched.length);
+  const applicable = candidates.filter(item => item.scope.matches);
+  const ranked = applicable.sort((a,b) => b.payerScore - a.payerScore || b.scope.specificity - a.scope.specificity);
+  const best = ranked[0];
+  // A potentially applicable scoped contract must not be silently bypassed by a generic fallback.
+  const unresolved = candidates.filter(item => item.scope.missing.length && (!best || item.payerScore > best.payerScore || (item.payerScore === best.payerScore && item.scope.specificity >= best.scope.specificity)));
+  if (unresolved.length || !best) return { status: "UNAVAILABLE", reason: candidates.length ? "CONTRACT_APPLICABILITY_NOT_VERIFIABLE" : "NO_APPLICABLE_CONTRACT", contract: null, candidates: candidates.map(candidateSummary) };
+  const tied = ranked.filter(item => item.payerScore === best.payerScore && item.scope.specificity === best.scope.specificity);
+  if (tied.length > 1) return { status: "AMBIGUOUS", reason: "AMBIGUOUS_CONTRACT_MATCH", contract: null, candidates: tied.map(candidateSummary) };
+  return { status: "MATCHED", reason: null, contract: best.contract, candidates: [candidateSummary(best)] };
+}
+
+export function selectApplicableContract(claim, contracts = []) {
+  return resolveApplicableContract(claim, contracts).contract;
 }
 
 function feeLineScore(fee, serviceLine) {
@@ -144,7 +176,12 @@ export function calculateContractExpectedPayment(
       .filter((item) => item.score >= 0)
       .sort((a, b) => b.score - a.score);
 
-    const executableMatches = matches.filter(({ fee }) =>
+    const bestMatches = matches.filter(item => item.score === matches[0]?.score);
+    if (bestMatches.length > 1) {
+      unmatchedLines.push({ serviceLineId: serviceLine.id, cptHcpcsCode: serviceLine.cptHcpcsCode, reason: "AMBIGUOUS_FEE_SCHEDULE_MATCH", candidateFeeScheduleLineIds: bestMatches.map(item => item.fee.id) });
+      continue;
+    }
+    const executableMatches = bestMatches.filter(({ fee }) =>
       fee.reviewStatus === "APPROVED" &&
       Boolean(fee.sourceDocumentId || fee.sourceDocument?.id) &&
       Boolean(fee.sourcePage || fee.sourceClause) &&
@@ -222,7 +259,9 @@ export function calculateContractExpectedPayment(
     );
     return {
       available: false,
-      reason: hasUnapprovedTerm
+      reason: unmatchedLines.some(line => line.reason === "AMBIGUOUS_FEE_SCHEDULE_MATCH")
+        ? "AMBIGUOUS_FEE_SCHEDULE_MATCH"
+        : hasUnapprovedTerm
         ? "CONTRACT_TERM_REVIEW_REQUIRED"
         : "INCOMPLETE_FEE_SCHEDULE",
       contractId: contract.id,
