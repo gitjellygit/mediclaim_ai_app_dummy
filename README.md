@@ -23,10 +23,10 @@ the active remediation batch.
 
 ## Development checkpoint — 2026-12-14
 
-- Main: #247 ledger correlation and balance guards merged, #248 React Router and #250 S3 SDK updates merged; #249 rate-limiter major upgrade closed after CI failure.
-- 11/100 merged implementation; #044 remains partial. No hosted verification.
-- Active branch `batch3/subsequent-era`: bounded new-ERA discovery, confirmed UI action, ledger-backed positive subsequent payments for reconciled active recovery cases, cumulative recovery credit. CI pending.
-- Remaining #044: live correction/reversal correlation, verified legacy opening balances, transactional integration and hosted verification. Then integrate retained contract batches.
+- Main: #251 subsequent ERA payments merged with green CI; 11/100 merged implementation. #044 remains partial (live correction correlation and legacy balance reconciliation outstanding).
+- Active contract intelligence batch (#033/#035/#040): scope by product/group/network/TIN/POS, ambiguity detection, provenance-aware term selection and truthful payment basis. Fresh CI pending.
+- Next: advanced pricing #036–#038, finish #044, then remaining reconciliation and validation batches.
+- Hostinger deployment deferred until the 100-item program and consolidated regression testing are complete. Demo remains synthetic-only.
 
 **Maintenance rule:** Each meaningful code or deployment PR must update this README checkpoint and the relevant current-state/tracker entries. Record tested/merged/deployed states separately; verify GitHub live before relying on a snapshot.
 
