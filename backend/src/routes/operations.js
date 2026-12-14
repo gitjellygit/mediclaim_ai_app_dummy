@@ -3,7 +3,8 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requirePermission } from "../middleware/auth.js";
-import { PERMISSIONS } from "../security/permissions.js";
+import { PERMISSIONS, hasPermission } from "../security/permissions.js";
+import { documentationRequestWhere, summarizeDocumentationRequests } from "../services/clinicalDocumentation.js";
 import { generateSecureToken, hashPassword } from "../utils/security.js";
 import {
   writeCriticalRequestAudit,
@@ -450,6 +451,32 @@ router.post("/claims/:id/comments", requirePermission(PERMISSIONS.CLAIM_EDIT), a
     return comment;
   });
   res.status(201).json(item);
+});
+
+router.get("/clinical-documentation", requirePermission(PERMISSIONS.CLINICAL_VIEW), requirePermission(PERMISSIONS.DOCUMENT_VIEW), async (req, res) => {
+  const where = documentationRequestWhere(req.user);
+  const rows = await prisma.clinicalRequest.findMany({
+    where,
+    select: {
+      id: true, claimId: true, requestType: true, status: true, dueAt: true, createdAt: true,
+      resolvedAt: true, assignedToUserId: true,
+      assignedToUser: { select: { displayName: true, email: true } }
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    take: 501
+  });
+  const truncated = rows.length > 500;
+  const items = rows.slice(0, 500).map(({ assignedToUser, ...row }) => ({
+    ...row,
+    claimId: hasPermission(req.user, PERMISSIONS.CLAIM_VIEW) ? row.claimId : null,
+    assignee: assignedToUser?.displayName || assignedToUser?.email || null
+  }));
+  await writeCriticalRequestAudit(prisma, req, {
+    action: "CLINICAL_DOCUMENTATION_VIEWED", entityType: "ClinicalRequest",
+    metadata: { count: items.length }
+  });
+  res.set("Cache-Control", "no-store");
+  res.json({ ...summarizeDocumentationRequests(items), truncated, scope: req.user.role === "PROVIDER" ? "ASSIGNED" : "ORGANIZATION" });
 });
 
 router.get("/clinical-requests", requirePermission(PERMISSIONS.CLINICAL_VIEW), async (req, res) => {

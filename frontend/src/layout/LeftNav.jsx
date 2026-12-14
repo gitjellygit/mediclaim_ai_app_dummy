@@ -188,6 +188,9 @@ export default function LeftNav({
             isActive={isActivePath("/analytics")}
           />
         )}
+        {hasPermission(user, PERMISSIONS.CLINICAL_VIEW) && hasPermission(user, PERMISSIONS.DOCUMENT_VIEW) && (
+          <NavItem icon={<MedicalServicesIcon />} label="Clinical Documentation" path="/clinical-documentation" isActive={isActivePath("/clinical-documentation")} />
+        )}
         {hasPermission(user, PERMISSIONS.OPERATIONS_VIEW) && (
           <NavItem
             icon={<GroupsIcon />}

@@ -1,6 +1,7 @@
 import { api } from "./client.js";
 
 export const OperationsApi = {
+  clinicalDocumentation: () => api("/api/operations/clinical-documentation"),
   roles: () => api("/api/operations/roles"),
   users: () => api("/api/operations/users"),
   inviteUser: (data) => api("/api/operations/users/invite", { method: "POST", body: JSON.stringify(data) }),

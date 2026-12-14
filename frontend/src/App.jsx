@@ -13,6 +13,7 @@ import { PERMISSIONS } from "./security/permissions.js";
 
 const Login = lazy(() => import("./pages/Login.jsx"));
 const AcceptInvite = lazy(() => import("./pages/AcceptInvite.jsx"));
+const ClinicalDocumentation = lazy(() => import("./modules/clinical/ClinicalDocumentation.jsx"));
 const Operations = lazy(() => import("./modules/operations/Operations.jsx"));
 const NewClaim = lazy(() => import("./pages/NewClaim.jsx"));
 const ClaimsList = lazy(() => import("./modules/ai-claims/ClaimsList.jsx"));
@@ -68,6 +69,7 @@ const protectedRoutes = [
   { path: "/documents", Component: DocumentIntelligence, permission: PERMISSIONS.DOCUMENT_VIEW },
   { path: "/approval", Component: ApprovalIntelligence, permission: PERMISSIONS.CLINICAL_VIEW },
   { path: "/analytics", Component: AnalyticsDashboard, permission: PERMISSIONS.FINANCIAL_VIEW },
+  { path: "/clinical-documentation", Component: ClinicalDocumentation, permission: PERMISSIONS.CLINICAL_VIEW },
   { path: "/operations", Component: Operations, permission: PERMISSIONS.OPERATIONS_VIEW },
   { path: "/integrations", Component: IntegrationHub, permission: PERMISSIONS.INTEGRATION_VIEW }
 ];

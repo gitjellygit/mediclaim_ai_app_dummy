@@ -164,3 +164,8 @@ PR #246 passed backend tests and CodeQL but failed the frontend production audit
 
 
 PR #253 merged with passing Automated Tests and CodeQL (cae3d258). Count: 17/100 merged implementation. #044 follow-up branch adds conservative CLP status 22 reversal classification, conflicting classification and replay evidence guards, and regression scenarios. Live correction correlation, verified historical reconciliation and database transaction acceptance remain open. No hosted deployment; fresh CI required.
+
+
+## Behavioral health priority switch — 2026-12-14
+
+PR #254 merged with passing Automated Tests and CodeQL at bf4fd205. Core remediation paused at 17/100; #044 remains partial. Resume live ERA correction correlation, verified historical balance reconciliation and database transaction/rollback/concurrency acceptance, then #045–#050 and #023–#030. Behavioral health is a separate seven-batch track; do not inflate the 100-fix count. BH01 documentation dashboard; BH02 configurable documentation requirements; BH03 clinical-to-billing handoff; BH04 authorization session/unit tracking; BH05 provider performance; BH06 staff productivity and payer-service analytics; BH07 synthetic end-to-end demo acceptance. BH01 first increment tracks existing clinical requests, not verified encounter signatures or all encounter inventory. Actual encounter-level status/evidence and acceptance remain open. No deployment.
