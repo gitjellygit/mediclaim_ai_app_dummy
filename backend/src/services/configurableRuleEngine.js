@@ -48,6 +48,16 @@ function derivedValue(claim, field, now = new Date()) {
   if (field === "verifiedServiceLineCount") {
     return lines.filter((line) => line?.verified !== false && Boolean(line?.cptHcpcsCode)).length;
   }
+  if (field === "verifiedServiceCodes") {
+    return [...new Set(lines.filter(line => line?.verified === true)
+      .map(line => String(line.cptHcpcsCode || "").trim().toUpperCase()).filter(Boolean))];
+  }
+  if (field === "verifiedProgressNoteCount" || field === "verifiedAuthorizationDocumentCount") {
+    const type = field === "verifiedProgressNoteCount" ? "PROGRESS_NOTE" : "PRIOR_AUTHORIZATION";
+    return Array.isArray(claim?.documents) ? claim.documents.filter(doc =>
+      doc.type === type && doc.verified === true && doc.status === "PROCESSED" && !doc.appealCaseId
+    ).length : null;
+  }
   if (field === "documentCount") {
     return Array.isArray(claim?.documents) ? claim.documents.length : 0;
   }
@@ -92,8 +102,10 @@ function lengthRange(expected) {
 }
 
 export function ruleExpectationPasses(actual, operator, expected) {
+  if (Array.isArray(actual) && operator === "CONTAINS") return typeof expected === "string" && Boolean(expected.trim()) && actual.some(value => normalizedScalar(value) === normalizedScalar(expected));
   if (operator === "REQUIRED") return hasValue(actual);
 
+  if (actual == null) return false;
   const left = normalizedScalar(actual);
   const right = normalizedScalar(expected);
 

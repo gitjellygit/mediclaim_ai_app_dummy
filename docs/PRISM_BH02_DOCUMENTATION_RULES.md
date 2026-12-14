@@ -1,0 +1,5 @@
+# BH02 — documentation rule foundation
+
+Uses existing organization-admin configurable Rules rather than creating an independent policy engine. No rules are automatically enabled. A practice administrator can create a DOCUMENTATION rule, select a payer scope if applicable, set Reviewed progress note count to at least 1, and use Applies when: Verified service codes (exact code) contains 90834 (illustrative code only). Severity is selected by the administrator according to reviewed practice/payer policy. A separate field counts reviewed authorization documents.
+
+Counts require existing PROCESSED and verified document status and exclude appeal-owned uploads. This does not verify clinician signatures, clinical adequacy, treatment plans, encounter matching, service duration, or medical necessity. Those require structured evidence and policy-specific acceptance before BH02 is complete. No clinical policy is asserted by default. Core remediation remains paused at 17/100, #044 partial. BH01 #255 remains open pending fresh CI and unresolved local lead assignment failure. No deployment.
