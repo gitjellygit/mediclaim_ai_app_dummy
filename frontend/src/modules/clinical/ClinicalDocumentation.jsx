@@ -1,4 +1,5 @@
 import React from "react";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { OperationsApi } from "../../api/operations.js";
@@ -25,13 +26,13 @@ export default function ClinicalDocumentation() {
     finally { setBusy(false); }
   },[allowed]);
   React.useEffect(() => { void refresh(); },[refresh]);
-  if (!allowed) return <Alert severity="error">Clinical and document viewing permissions are required.</Alert>;
+  if (!allowed) return <Box sx={{ p: { xs: 1, sm: 2, lg: 3 } }}><Alert severity="error">Clinical and document viewing permissions are required.</Alert></Box>;
   const rows = (data?.items || []).filter(row => filter === "all" || (filter === "incomplete" ? !row.responded : filter === "unassigned" ? !row.responded && !row.assignedToUserId : row[filter]));
-  return <Stack spacing={2}>
-    <Box sx={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:2,flexWrap:"wrap"}}>
-      <Box><Typography variant="h5" fontWeight={800}>Clinical Documentation</Typography><Typography color="text.secondary">Clinical evidence requests, ownership and deadlines</Typography></Box>
-      <Button variant="outlined" onClick={refresh} disabled={busy}>Refresh</Button>
-    </Box>
+  return <Stack spacing={2} sx={{ p: { xs: 1, sm: 2, lg: 3 } }} data-testid="clinical-documentation-page">
+    <Stack direction={{ xs: "column", md: "row" }} justifyContent="space-between" alignItems={{ xs: "stretch", md: "center" }} spacing={2} sx={{ mb: 1 }}>
+      <Box><Typography variant="h4" fontWeight={700}>Clinical Documentation</Typography><Typography color="text.secondary" variant="body2">Clinical evidence requests, ownership and deadlines</Typography></Box>
+      <Button variant="outlined" startIcon={<RefreshIcon />} onClick={refresh} disabled={busy}>Refresh</Button>
+    </Stack>
     <Alert severity="info">This dashboard tracks recorded claim-linked documentation requests. A response is not a verified signature or a billable encounter. Encounters without requests are not included.</Alert>
     {error && <Alert severity="error">{error}</Alert>}
     {busy && <Typography>Loading documentation requests…</Typography>}
@@ -46,7 +47,7 @@ export default function ClinicalDocumentation() {
       <TextField select size="small" label="Request filter" value={filter} onChange={e=>setFilter(e.target.value)} sx={{maxWidth:320}}>{filters.map(([key,title])=><MenuItem key={key} value={key}>{title}</MenuItem>)}</TextField>
       <TableContainer component={Paper} variant="outlined"><Table size="small"><TableHead><TableRow>{["Request type","Assigned to","Due","Status","Action"].map(title=><TableCell key={title}>{title}</TableCell>)}</TableRow></TableHead><TableBody>
         {rows.map(row=><TableRow key={row.id}><TableCell>{label(row.requestType)}</TableCell><TableCell>{row.assignee || "Unassigned"}</TableCell><TableCell>{date(row.dueAt)}</TableCell><TableCell><Stack direction="row" spacing={0.5}><Chip size="small" label={label(row.status)} color={row.responded?"success":"default"}/>{row.overdue&&<Chip size="small" label="Overdue" color="error"/>}</Stack></TableCell><TableCell>{row.claimId ? <Button size="small" onClick={()=>navigate("/claims/"+encodeURIComponent(row.claimId))}>Open claim</Button> : <Button size="small" onClick={()=>navigate("/operations")}>Operations</Button>}</TableCell></TableRow>)}
-        {!rows.length && <TableRow><TableCell colSpan={5}>No matching documentation requests recorded.</TableCell></TableRow>}
+        {!rows.length && <TableRow><TableCell colSpan={5}>No matching documentation requests recorded. Create a clinical request from Claim Collaboration to populate this queue.</TableCell></TableRow>}
       </TableBody></Table></TableContainer>
     </>}
   </Stack>;
