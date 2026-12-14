@@ -95,3 +95,8 @@ test("#040 - payer-stated zero variance is not contract compliance", () => {
   assert.equal(result.expectedPaymentBasis, "PAYER_STATED");
   assert.equal(result.contractComplianceVerified, false);
 });
+
+
+test("unverified approved amount is not a payer-stated expectation", () => {
+  assert.equal(expectedPaymentFromClaim({ paidAmount: 50, approvedAmount: 100, payerTransactions: [] }), null);
+});
