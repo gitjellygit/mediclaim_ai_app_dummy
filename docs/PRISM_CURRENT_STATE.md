@@ -9,20 +9,20 @@
 Snapshot main SHA:
 
 ```text
-0362fdf25d4971942046a429df31a066a3dc363c
+3d4e5567672bb1d6dc4d13d45927223c86f2949f
 ```
 
 Snapshot latest main commit:
 
 ```text
-AWS S3 SDK update (#250)
+Subsequent ERA payments (#251)
 ```
 
 **Always re-check this live.**
 
 ## Active work at this snapshot
 
-#247, #248 and #250 merged; #249 closed after CI failure. 11/100 merged implementation. Branch `batch3/subsequent-era` proposes positive additional ERA posting for reconciled active recovery cases with cumulative recovery accounting and a confirmed UI action. Fresh CI pending. Historical balance migration, live reversal/replacement correlation and database integration acceptance remain open. No Hostinger deployment.
+#251 merged with green CI. 11/100 merged implementation; #044 remains partial. Active branch `batch2/contract-intelligence-current` reconciles #033/#035/#040 with approved term provenance. Fresh CI pending. Hostinger deployment deferred until all 100 items and consolidated regression are complete.
 
 ## Remediation items already merged
 
