@@ -57,6 +57,9 @@ export const CUSTOM_RULE_FIELDS = Object.freeze([
   { id: "typeOfBill", label: "Type of bill", type: "string", category: "CLAIM", fixTarget: "claim" },
   { id: "diagnosisCount", label: "Diagnosis count", type: "number", category: "CODING", fixTarget: "claim" },
   { id: "verifiedServiceLineCount", label: "Verified service-line count", type: "number", category: "CODING", fixTarget: "serviceLines" },
+  { id: "verifiedServiceCodes", label: "Verified service codes (exact code)", type: "string", category: "CODING", fixTarget: "serviceLines" },
+  { id: "verifiedProgressNoteCount", label: "Reviewed progress note count (not signature verification)", type: "number", category: "DOCUMENTATION", fixTarget: "documents" },
+  { id: "verifiedAuthorizationDocumentCount", label: "Reviewed authorization document count", type: "number", category: "DOCUMENTATION", fixTarget: "documents" },
   { id: "documentCount", label: "Supporting document count", type: "number", category: "DOCUMENTATION", fixTarget: "documents" },
   { id: "serviceLineCount", label: "Service-line count", type: "number", category: "CODING", fixTarget: "serviceLines" },
   { id: "totalUnits", label: "Total service units", type: "number", category: "CODING", fixTarget: "serviceLines" },
@@ -113,6 +116,7 @@ export const OPERATORS_BY_FIELD_TYPE = Object.freeze({
 });
 
 export function operatorsForField(field) {
+  if (field === "verifiedServiceCodes") return ["CONTAINS"];
   const meta = customRuleField(field);
   return meta ? (OPERATORS_BY_FIELD_TYPE[meta.type] || []) : [];
 }
