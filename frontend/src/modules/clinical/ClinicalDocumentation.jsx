@@ -20,6 +20,11 @@ export default function ClinicalDocumentation() {
   const [busy,setBusy] = React.useState(false);
   const [filter,setFilter] = React.useState("all");
   const [assignment,setAssignment] = React.useState(null);
+  const [handoff,setHandoff] = React.useState(null);
+  const [handoffError,setHandoffError] = React.useState("");
+  const [handoffBusy,setHandoffBusy] = React.useState(false);
+  const canHandoff = ["ADMIN","CLAIMS_MANAGER"].includes(user?.role);
+  async function loadHandoff(){setHandoffBusy(true);setHandoffError("");setHandoff(null);try{setHandoff(await OperationsApi.billingHandoff());}catch(e){setHandoffError(e.message || "Unable to load handoff review");}finally{setHandoffBusy(false);}}
   const [assignmentOptions,setAssignmentOptions] = React.useState({items:[],manager:false});
   React.useEffect(()=>{if(allowed) OperationsApi.clinicalAssignmentOptions().then(setAssignmentOptions).catch(()=>setAssignmentOptions({items:[],manager:false}));},[allowed]);
   const refresh = React.useCallback(async () => {
@@ -54,6 +59,19 @@ export default function ClinicalDocumentation() {
         {!rows.length && <TableRow><TableCell colSpan={6}>No matching documentation requests recorded. Create a clinical request from Claim Collaboration to populate this queue.</TableCell></TableRow>}
       </TableBody></Table></TableContainer>
     </>}
+    {canHandoff && <Paper variant="outlined" sx={{p:2}}>
+      <Stack spacing={1.5}>
+        <Typography variant="h6">Clinical-to-billing review</Typography>
+        <Alert severity="info">Advisory assessment of existing pre-submission claims only. This does not approve billing, create claims or submit them.</Alert>
+        <Button variant="outlined" disabled={handoffBusy} onClick={loadHandoff} sx={{alignSelf:"flex-start"}}>{handoffBusy?"Loading…":"Assess billing handoff"}</Button>
+        {handoffError&&<Alert severity="error">{handoffError}</Alert>}
+        {handoff&&<>{handoff.truncated&&<Alert severity="warning">Latest 100 pre-submission claims only.</Alert>}
+          <TableContainer><Table size="small"><TableHead><TableRow>{["Claim","Service date","Review status","Blocking issues","Action"].map(h=><TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead><TableBody>
+            {handoff.items.map(item=><TableRow key={item.claimId}><TableCell>{item.claimId}</TableCell><TableCell>{date(item.dateOfService)}</TableCell><TableCell><Chip size="small" color="warning" label="Review required"/></TableCell><TableCell>{item.blockers.map((b,i)=><Typography variant="body2" key={i}>{b.message}</Typography>)}</TableCell><TableCell><Button size="small" onClick={()=>navigate("/claims/"+encodeURIComponent(item.claimId))}>Open claim</Button></TableCell></TableRow>)}
+            {!handoff.items.length&&<TableRow><TableCell colSpan={5}>No pre-submission claims found.</TableCell></TableRow>}
+          </TableBody></Table></TableContainer></>}
+      </Stack>
+    </Paper>}
     <ClinicalAssignmentDialog row={assignment} onClose={()=>setAssignment(null)} onSaved={refresh}/>
   </Stack>;
 }

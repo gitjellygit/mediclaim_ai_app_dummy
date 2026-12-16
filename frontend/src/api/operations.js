@@ -1,6 +1,7 @@
 import { api } from "./client.js";
 
 export const OperationsApi = {
+  billingHandoff: () => api("/api/operations/billing-handoff"),
   clinicalDocumentation: () => api("/api/operations/clinical-documentation"),
   roles: () => api("/api/operations/roles"),
   users: () => api("/api/operations/users"),
