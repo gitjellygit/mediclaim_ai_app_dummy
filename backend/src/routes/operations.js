@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { requirePermission } from "../middleware/auth.js";
 import { PERMISSIONS, hasPermission } from "../security/permissions.js";
+import { assessBillingHandoff } from "../services/billingHandoff.js";
 import { documentationRequestWhere, summarizeDocumentationRequests } from "../services/clinicalDocumentation.js";
 import { TEAM_LEAD_ROLES, CLINICAL_ROLES, isEligibleTeamMember, canRouteClinical, resolveClinicalTarget } from "../services/teamAssignment.js";
 import { generateSecureToken, hashPassword } from "../utils/security.js";
@@ -526,6 +527,17 @@ router.post("/claims/:id/comments", requirePermission(PERMISSIONS.CLAIM_EDIT), a
     return comment;
   });
   res.status(201).json(item);
+});
+
+router.get("/billing-handoff", requirePermission(PERMISSIONS.CLAIM_VIEW), requirePermission(PERMISSIONS.CLINICAL_VIEW), requirePermission(PERMISSIONS.DOCUMENT_VIEW), requirePermission(PERMISSIONS.INSURANCE_VIEW), managerOnly, async (req,res) => {
+  const [claims,rules] = await Promise.all([
+    prisma.claim.findMany({where:{organizationId:orgId(req),deletedAt:null,status:{in:["DRAFT","NEEDS_REVIEW","READY"]}},include:{documents:true,serviceLines:true,clinicalRequests:{select:{status:true}}},orderBy:[{createdAt:"desc"},{id:"asc"}],take:101}),
+    prisma.rule.findMany({where:{organizationId:orgId(req),deletedAt:null,enabled:true}})
+  ]);
+  const items = claims.slice(0,100).map(claim=>({claimId:claim.id,claimStatus:claim.status,dateOfService:claim.dateOfService,...assessBillingHandoff(claim,rules)}));
+  await writeCriticalRequestAudit(prisma,req,{action:"BILLING_HANDOFF_VIEWED",entityType:"Claim",metadata:{count:items.length}});
+  res.set("Cache-Control","no-store");
+  res.json({items,truncated:claims.length>100});
 });
 
 router.get("/clinical-documentation", requirePermission(PERMISSIONS.CLINICAL_VIEW), requirePermission(PERMISSIONS.DOCUMENT_VIEW), async (req, res) => {

@@ -175,3 +175,5 @@ BH01 local UAT follow-up: matched Claim Journey page spacing and header; added e
 BH01 assignment follow-up: explicit team lead, separate clinical request team/owner, dashboard direct assignment, active clinical member filtering, manager/lead authorization, shared claim dialog team-first spacing. New migration required. Claim ownership remains separate; broader claim assignment authorization/legacy routes need review. Fresh CI required; no deployment.
 
 BH01 Operations UAT follow-up: read-only user and team tables, explicit edit/save/cancel dialogs, team lead errors with safe codes and protection against invalidating current lead via user edit. Local failure root cause unconfirmed without logs. Fresh CI required; no deployment.
+
+Behavioral health checkpoint: #255 and #256 foundations merged (6893836). Full BH01 encounter inventory/signature tracking and BH02 structured evidence requirements remain open. BH03 initial advisory billing handoff assessment is intentionally read-only and never authorizes billing; no duplicate claim creation or submission. Core remediation paused at 17/100, #044 partial. Fresh CI required. No deployment.
