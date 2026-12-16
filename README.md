@@ -23,10 +23,10 @@ the active remediation batch.
 
 ## Development checkpoint — 2026-12-14
 
-- Main: #252 contract intelligence merged with green CI; 14/100 items with merged implementation. #044 remains partial.
-- Active batch `batch2/advanced-pricing-current` (#036–#038): percentage Medicare/charge pricing, reviewed clause calculations and explicit unsupported institutional/alternative pricing boundaries. Fresh CI pending.
-- Next: validate advanced pricing acceptance, finish #044, then #045–#050 and remaining claim validation.
-- Hostinger stays unchanged until consolidated regression and all 100 items are complete.
+- Core remediation paused at 17/100 after #254 merged; #044 remains partial.
+- Active behavioral health branch: BH01 clinical documentation request dashboard (#255).
+- BH01 local synthetic seed: from backend, run `BH01_SYNTHETIC_SEED=true npm run seed:bh01` against the local claim_ai database only. Existing records are preserved; sign in to demo-hospital to view the fixtures.
+- No hosted deployment.
 
 **Maintenance rule:** Each meaningful code or deployment PR must update this README checkpoint and the relevant current-state/tracker entries. Record tested/merged/deployed states separately; verify GitHub live before relying on a snapshot.
 

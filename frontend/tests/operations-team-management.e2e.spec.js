@@ -169,7 +169,23 @@ test("hospital operations workflow supports users, assignment, clinical response
   await page.goto("/operations");
   await expect(page).toHaveURL(/\/operations/);
   await expect(page.getByRole("heading", { name: "Operations & Team Management" })).toBeVisible();
-  await expect(page.getByText(`${team.name} · 2 users`, { exact: true })).toBeVisible();
+  // Team name and member count are now separate columns.
+  const matchingTeam = page.getByRole("row").filter({ has: page.getByText(team.name, { exact: true }) }).filter({ has: page.getByRole("button", { name: "Assign lead", exact: true }) });
+  await expect(matchingTeam).toBeVisible();
+  await expect(matchingTeam.getByRole("cell").nth(1)).toHaveText("2");
+  await matchingTeam.getByRole("button", { name: "Assign lead", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("dialog").getByLabel("New team lead").click();
+  await page.getByRole("option", { name: /E2E Claims Specialist/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(matchingTeam.getByRole("cell").nth(2)).toHaveText("Not assigned");
+  await matchingTeam.getByRole("button", { name: "Assign lead", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("New team lead").click();
+  await page.getByRole("option", { name: /E2E Claims Specialist/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save lead" }).click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  const updatedTeam = page.getByRole("row").filter({ has: page.getByText(team.name, { exact: true }) }).filter({ has: page.getByRole("button", { name: "Change lead", exact: true }) });
+  await expect(updatedTeam.getByRole("cell").nth(2)).toHaveText("E2E Claims Specialist");
 
   await page.goto("/approval");
   await page.getByPlaceholder(/Search patient, payer/).fill("Operations Synthetic");

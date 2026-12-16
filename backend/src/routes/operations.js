@@ -3,7 +3,9 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requirePermission } from "../middleware/auth.js";
-import { PERMISSIONS } from "../security/permissions.js";
+import { PERMISSIONS, hasPermission } from "../security/permissions.js";
+import { documentationRequestWhere, summarizeDocumentationRequests } from "../services/clinicalDocumentation.js";
+import { TEAM_LEAD_ROLES, CLINICAL_ROLES, isEligibleTeamMember, canRouteClinical, resolveClinicalTarget } from "../services/teamAssignment.js";
 import { generateSecureToken, hashPassword } from "../utils/security.js";
 import {
   writeCriticalRequestAudit,
@@ -218,6 +220,11 @@ router.patch("/users/:id", requirePermission(PERMISSIONS.USER_ADMIN), async (req
     return res.status(administrationError.status).json({ error: administrationError.error });
   }
 
+  const nextUser = { ...existing, ...parsed.data };
+  const ledTeams = await prisma.team.findMany({ where: { organizationId: orgId(req), active: true, leadUserId: existing.id } });
+  if (ledTeams.some(team => nextUser.teamId !== team.id || nextUser.status !== "ACTIVE" || !TEAM_LEAD_ROLES.has(nextUser.role))) {
+    return res.status(409).json({ error: "Replace or remove this user as team lead before changing their team, role or status.", code: "TEAM_LEAD_REASSIGN_REQUIRED" });
+  }
   const updated = await prisma.$transaction(async (tx) => {
     const user = await tx.user.update({
       where: { id: existing.id },
@@ -251,6 +258,75 @@ router.get("/teams", requirePermission(PERMISSIONS.OPERATIONS_VIEW), async (req,
     orderBy: { name: "asc" }
   });
   res.json({ items });
+});
+
+router.patch("/teams/:id/lead", requirePermission(PERMISSIONS.USER_ADMIN), async (req, res) => {
+  const parsed = z.object({ leadUserId: z.string().min(1).nullable() }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Select a valid team lead.", code:"INVALID_TEAM_LEAD" });
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const team = await tx.team.findFirst({ where: { id: req.params.id, organizationId: orgId(req), active: true } });
+      if (!team) return { status:404,error:"This team is no longer available.",code:"TEAM_NOT_FOUND" };
+      const lead = parsed.data.leadUserId ? await tx.user.findFirst({ where: { id: parsed.data.leadUserId, organizationId: orgId(req) } }) : null;
+      if (parsed.data.leadUserId) {
+        if (!lead) return {status:404,error:"Selected user was not found in your organization.",code:"LEAD_NOT_FOUND"};
+        if (lead.status!=="ACTIVE") return {status:400,error:"The selected user must be active before becoming team lead.",code:"LEAD_NOT_ACTIVE"};
+        if (lead.teamId!==team.id) return {status:400,error:"The selected user must belong to this team. Save their team membership first.",code:"LEAD_WRONG_TEAM"};
+        if (!isEligibleTeamMember(lead,team,TEAM_LEAD_ROLES)) return {status:400,error:"The selected user's role is not eligible for team leadership.",code:"LEAD_ROLE_NOT_ELIGIBLE"};
+      }
+      const item = await tx.team.update({ where: { id: team.id }, data: { leadUserId: lead?.id || null } });
+      await writeCriticalRequestAudit(tx, req, { action: "TEAM_LEAD_UPDATED", entityType: "Team", entityId: team.id, metadata: { operation: "team_lead", changedFields: ["leadUserId"] } });
+      return {status:200,item};
+    });
+    if (result.status!==200) return res.status(result.status).json({error:result.error,code:result.code});
+    res.json(result.item);
+  } catch (error) {
+    console.error("[team-lead-save]", {name:error?.name,code:error?.code || null});
+    if (["P2021","P2022"].includes(error?.code)) return res.status(503).json({error:"Team lead database schema is not up to date. Apply committed migrations and restart the backend.",code:"TEAM_LEAD_SCHEMA_NOT_READY"});
+    if (["P2003","P2025","P2034"].includes(error?.code)) return res.status(409).json({error:"Team or user changed during the update. Refresh and try again.",code:"TEAM_LEAD_CONFLICT"});
+    return res.status(500).json({error:"Team lead could not be saved. No successful update was confirmed. Check the backend log for team-lead-save.",code:"TEAM_LEAD_SAVE_FAILED"});
+  }
+});
+
+async function clinicalAssignmentContext(req, db = prisma) {
+  const actor = await db.user.findFirst({ where: { id: req.user.id, organizationId: orgId(req), status: "ACTIVE" } });
+  const teams = actor ? await db.team.findMany({
+    where: { organizationId: orgId(req), active: true, ...(["ADMIN","CLAIMS_MANAGER"].includes(actor.role) ? {} : { leadUserId: actor.id, id: actor.teamId || "__NONE__" }) },
+    orderBy: { name: "asc" }
+  }) : [];
+  const users = await db.user.findMany({ where: { organizationId: orgId(req), status: "ACTIVE", role: { in: [...CLINICAL_ROLES] }, teamId: { in: teams.map(t => t.id) } }, select: { id:true, organizationId:true, teamId:true, status:true, role:true, displayName:true, email:true } });
+  return { actor, teams, users };
+}
+
+router.get("/clinical-assignment-options", requirePermission(PERMISSIONS.CLINICAL_VIEW), requirePermission(PERMISSIONS.DOCUMENT_VIEW), async (req,res) => {
+  const { actor, teams, users } = await clinicalAssignmentContext(req);
+  const items = teams.filter(t => canRouteClinical(actor,t,t.id)).map(t => ({
+    id:t.id, name:t.name, leadUserId:t.leadUserId,
+    members:users.filter(u => isEligibleTeamMember(u,t,CLINICAL_ROLES)).map(({id,displayName,email,role}) => ({id,displayName,email,role}))
+  }));
+  res.set("Cache-Control","no-store");
+  res.json({ items, manager: Boolean(actor && ["ADMIN","CLAIMS_MANAGER"].includes(actor.role)) });
+});
+
+router.patch("/clinical-requests/:id/assignment", requirePermission(PERMISSIONS.CLINICAL_VIEW), requirePermission(PERMISSIONS.DOCUMENT_VIEW), async (req,res) => {
+  const parsed = z.object({ teamId:z.string().min(1), memberId:z.string().min(1).nullable() }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({error:"Invalid clinical assignment"});
+  const result = await prisma.$transaction(async tx => {
+    const row = await tx.clinicalRequest.findFirst({ where:{ id:req.params.id, organizationId:orgId(req), claim:{ organizationId:orgId(req),deletedAt:null } }, include:{assignedToUser:{select:{teamId:true}}} });
+    if (!row) return {status:404,error:"Clinical request not found"};
+    if (row.status === "RESPONDED") return {status:409,error:"Responded requests cannot be reassigned"};
+    const { actor,teams,users } = await clinicalAssignmentContext(req,tx);
+    const team = teams.find(t=>t.id===parsed.data.teamId);
+    if (!team || !canRouteClinical(actor,team,row.assignedTeamId || row.assignedToUser?.teamId)) return {status:403,error:"Only an administrator, claims manager or designated lead of the current team can assign this request"};
+    const target = resolveClinicalTarget(team,users,parsed.data.memberId);
+    if (!target) return {status:400,error:"Choose an active clinical team member or configure an eligible team lead"};
+    const changed = await tx.clinicalRequest.updateMany({where:{id:row.id,organizationId:orgId(req),updatedAt:row.updatedAt,status:{not:"RESPONDED"}},data:{assignedTeamId:team.id,assignedToUserId:target.id}});
+    if (changed.count !== 1) return {status:409,error:"Request changed; refresh and retry"};
+    await notify(tx,req,target.id,{type:"CLINICAL_REQUEST",title:"Clinical documentation assigned",message:"A clinical documentation request was assigned to you.",claimId:row.claimId});
+    await writeCriticalRequestAudit(tx,req,{claimId:row.claimId,action:"CLINICAL_REQUEST_ASSIGNMENT_UPDATED",entityType:"ClinicalRequest",entityId:row.id,metadata:{operation:parsed.data.memberId?"direct_assignment":"team_lead_assignment",changedFields:["assignedTeamId","assignedToUserId"]}});
+    return {status:200,assignedTeamId:team.id,assignedToUserId:target.id};
+  });
+  res.status(result.status).json(result);
 });
 
 router.post("/teams", requirePermission(PERMISSIONS.USER_ADMIN), async (req, res) => {
@@ -450,6 +526,36 @@ router.post("/claims/:id/comments", requirePermission(PERMISSIONS.CLAIM_EDIT), a
     return comment;
   });
   res.status(201).json(item);
+});
+
+router.get("/clinical-documentation", requirePermission(PERMISSIONS.CLINICAL_VIEW), requirePermission(PERMISSIONS.DOCUMENT_VIEW), async (req, res) => {
+  const ledTeams = req.user.role === "PROVIDER" ? (await clinicalAssignmentContext(req)).teams.map(t => t.id) : [];
+  const where = documentationRequestWhere(req.user, ledTeams);
+  const rows = await prisma.clinicalRequest.findMany({
+    where,
+    select: {
+      id: true, claimId: true, requestType: true, status: true, dueAt: true, createdAt: true,
+      resolvedAt: true, assignedToUserId: true, assignedTeamId: true,
+      assignedTeam: { select: { name: true } },
+      assignedToUser: { select: { displayName: true, email: true, team: {select:{id:true,name:true}} } }
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    take: 501
+  });
+  const truncated = rows.length > 500;
+  const items = rows.slice(0, 500).map(({ assignedToUser, assignedTeam, ...row }) => ({
+    ...row,
+    claimId: hasPermission(req.user, PERMISSIONS.CLAIM_VIEW) ? row.claimId : null,
+    assignee: assignedToUser?.displayName || assignedToUser?.email || null,
+    teamName: assignedTeam?.name || assignedToUser?.team?.name || null,
+    assignedTeamId: row.assignedTeamId || assignedToUser?.team?.id || null
+  }));
+  await writeCriticalRequestAudit(prisma, req, {
+    action: "CLINICAL_DOCUMENTATION_VIEWED", entityType: "ClinicalRequest",
+    metadata: { count: items.length }
+  });
+  res.set("Cache-Control", "no-store");
+  res.json({ ...summarizeDocumentationRequests(items), truncated, scope: req.user.role === "PROVIDER" ? "ASSIGNED" : "ORGANIZATION" });
 });
 
 router.get("/clinical-requests", requirePermission(PERMISSIONS.CLINICAL_VIEW), async (req, res) => {

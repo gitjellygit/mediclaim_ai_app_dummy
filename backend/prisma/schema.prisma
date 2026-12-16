@@ -799,6 +799,7 @@ model User {
   reviewedCodingSuggestions CodingSuggestion[] @relation("CodingSuggestionReviewer")
   savedQueues SavedQueue[]
   comments ClaimComment[] @relation("ClaimCommentAuthor")
+  ledTeams Team[] @relation("TeamLead")
   assignedClinicalRequests ClinicalRequest[] @relation("ClinicalRequestAssignee")
   requestedClinicalRequests ClinicalRequest[] @relation("ClinicalRequestRequester")
   notifications Notification[]
@@ -825,6 +826,9 @@ model Team {
   active         Boolean @default(true)
 
   users User[]
+  leadUserId String?
+  leadUser User? @relation("TeamLead", fields: [leadUserId], references: [id], onDelete: SetNull)
+  clinicalRequests ClinicalRequest[]
 
   @@unique([organizationId, name])
   @@index([organizationId, active])
@@ -878,6 +882,9 @@ model ClinicalRequest {
   requestedByUser User @relation("ClinicalRequestRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
   assignedToUserId String?
   assignedToUser User? @relation("ClinicalRequestAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+
+  assignedTeamId String?
+  assignedTeam Team? @relation(fields: [assignedTeamId], references: [id], onDelete: SetNull)
 
   requestType    String
   requestText    String
