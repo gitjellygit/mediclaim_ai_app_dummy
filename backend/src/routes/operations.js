@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { requirePermission } from "../middleware/auth.js";
 import { PERMISSIONS, hasPermission } from "../security/permissions.js";
+import { managementAnalytics } from "../services/behavioralHealthManagement.js";
 import { utilization, validateUsage, requestPerformance } from "../services/behavioralHealthMetrics.js";
 import { assessBillingHandoff } from "../services/billingHandoff.js";
 import { documentationRequestWhere, summarizeDocumentationRequests } from "../services/clinicalDocumentation.js";
@@ -531,6 +532,16 @@ router.post("/claims/:id/comments", requirePermission(PERMISSIONS.CLAIM_EDIT), a
 });
 
 // Manager-only, tenant-scoped manually recorded authorization utilization.
+router.get("/behavioral-management",requirePermission(PERMISSIONS.CLAIM_VIEW),requirePermission(PERMISSIONS.FINANCIAL_VIEW),requirePermission(PERMISSIONS.INSURANCE_VIEW),requirePermission(PERMISSIONS.CLINICAL_VIEW),managerOnly,async(req,res)=>{
+ const [claims,users]=await Promise.all([
+ prisma.claim.findMany({where:{organizationId:orgId(req),deletedAt:null},select:{id:true,assignedToUserId:true,status:true,claimSubmissionDate:true,payerName:true,payerEdiId:true,paidAmount:true,nextFollowUpAt:true,workDueAt:true,serviceLines:{select:{verified:true,cptHcpcsCode:true}},denialCases:{select:{id:true},take:1}},orderBy:[{createdAt:"desc"},{id:"asc"}],take:5001}),
+ prisma.user.findMany({where:{organizationId:orgId(req)},select:{id:true,displayName:true,email:true},orderBy:{email:"asc"}})
+ ]);
+ const result=managementAnalytics(claims.slice(0,5000),users);
+ await writeCriticalRequestAudit(prisma,req,{action:"BEHAVIORAL_MANAGEMENT_VIEWED",entityType:"Claim",metadata:{count:Math.min(claims.length,5000)}});
+ res.set("Cache-Control","no-store");res.json({...result,truncated:claims.length>5000,scope:"ALL_ACTIVE_CLAIMS",asOf:new Date().toISOString()});
+});
+
 router.get("/authorization-utilization", requirePermission(PERMISSIONS.CLAIM_VIEW), requirePermission(PERMISSIONS.INSURANCE_VIEW), managerOnly, async(req,res)=>{
  const rows=await prisma.priorAuthCase.findMany({where:{organizationId:orgId(req),claim:{organizationId:orgId(req),deletedAt:null}},include:{usage:{where:{organizationId:orgId(req)},select:{quantity:true}}},orderBy:[{updatedAt:"desc"},{id:"asc"}],take:101});
  const items=rows.slice(0,100).map(a=>({id:a.id,claimId:a.claimId,approvedQuantity:a.approvedQuantity,quantityUnit:a.quantityUnit,effectiveFrom:a.effectiveFrom,effectiveTo:a.effectiveTo,authorizationStatus:a.status,...utilization(a)}));
