@@ -181,3 +181,5 @@ Behavioral health checkpoint: #255 and #256 foundations merged (6893836). Full B
 BH04/BH05 consolidation increment: manual authorization quantity and visit ledger, serializable writes, per-case replay protection, manager-only utilization and clinical request performance. No automatic encounter linkage, corrections/reversals, shared payer authorization identity, verified provider attribution or EHR sync yet. Fresh CI and UAT required. No deployment. BH01-03 full acceptance remains open.
 
 BH06 foundation: tenant-scoped manager workload and payer/service claim-cohort analytics; explicit all-claim scope, capped cohort, no line-payment allocation or reconciled recovery claims. BH04/05 PR #258 merged 323fd42. BH07 and full acceptance remain open. No deployment.
+
+BH07: #259 merged 5a5b8a5. Local synthetic fixture seed and browser/API integrated smoke test submitted. Full behavioral health acceptance gaps recorded in docs/PRISM_BH_ACCEPTANCE.md. No deployment; CI and local UAT pending.
