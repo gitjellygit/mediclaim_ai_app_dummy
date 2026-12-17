@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { requirePermission } from "../middleware/auth.js";
 import { PERMISSIONS, hasPermission } from "../security/permissions.js";
+import { utilization, validateUsage, requestPerformance } from "../services/behavioralHealthMetrics.js";
 import { assessBillingHandoff } from "../services/billingHandoff.js";
 import { documentationRequestWhere, summarizeDocumentationRequests } from "../services/clinicalDocumentation.js";
 import { TEAM_LEAD_ROLES, CLINICAL_ROLES, isEligibleTeamMember, canRouteClinical, resolveClinicalTarget } from "../services/teamAssignment.js";
@@ -527,6 +528,56 @@ router.post("/claims/:id/comments", requirePermission(PERMISSIONS.CLAIM_EDIT), a
     return comment;
   });
   res.status(201).json(item);
+});
+
+// Manager-only, tenant-scoped manually recorded authorization utilization.
+router.get("/authorization-utilization", requirePermission(PERMISSIONS.CLAIM_VIEW), requirePermission(PERMISSIONS.INSURANCE_VIEW), managerOnly, async(req,res)=>{
+ const rows=await prisma.priorAuthCase.findMany({where:{organizationId:orgId(req),claim:{organizationId:orgId(req),deletedAt:null}},include:{usage:{where:{organizationId:orgId(req)},select:{quantity:true}}},orderBy:[{updatedAt:"desc"},{id:"asc"}],take:101});
+ const items=rows.slice(0,100).map(a=>({id:a.id,claimId:a.claimId,approvedQuantity:a.approvedQuantity,quantityUnit:a.quantityUnit,effectiveFrom:a.effectiveFrom,effectiveTo:a.effectiveTo,authorizationStatus:a.status,...utilization(a)}));
+ await writeCriticalRequestAudit(prisma,req,{action:"AUTHORIZATION_UTILIZATION_VIEWED",entityType:"PriorAuthCase",metadata:{count:items.length}});
+ res.set("Cache-Control","no-store");res.json({items,truncated:rows.length>100});
+});
+const quantitySchema=z.object({approvedQuantity:z.number().int().positive().max(100000),quantityUnit:z.enum(["SESSION","UNIT"])}).strict();
+const usageSchema=z.object({visitReference:z.string().trim().min(1).max(100),serviceDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(v);return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;}),quantity:z.number().int().positive().max(100000)}).strict();
+router.patch("/authorization-utilization/:id", requirePermission(PERMISSIONS.PAYER_ACTION), managerOnly, async(req,res)=>{
+ const parsed=quantitySchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:"Enter an approved positive quantity and unit."});
+ try{
+ const result=await prisma.$transaction(async tx=>{
+ const a=await tx.priorAuthCase.findFirst({where:{id:req.params.id,organizationId:orgId(req),claim:{organizationId:orgId(req),deletedAt:null}},include:{usage:true}});
+ if(!a)return {status:404,error:"Authorization not found"};
+ if(a.status!=="APPROVED"||!a.authorizationNo||!a.effectiveFrom||!a.effectiveTo)return {status:409,error:"Record approved authorization and validity dates first."};
+ if(a.usage.length&&(a.quantityUnit!==parsed.data.quantityUnit||utilization(a).consumed>parsed.data.approvedQuantity))return {status:409,error:"Cannot change unit or reduce approved quantity below recorded use."};
+ await tx.priorAuthCase.update({where:{id:a.id},data:parsed.data});
+ await writeCriticalRequestAudit(tx,req,{claimId:a.claimId,action:"AUTHORIZATION_QUANTITY_UPDATED",entityType:"PriorAuthCase",entityId:a.id,metadata:{changedFields:["approvedQuantity","quantityUnit"]}});
+ return {status:200};
+ },{isolationLevel:"Serializable"});
+ res.status(result.status).json(result);
+ }catch(e){if(e.code==="P2034")return res.status(409).json({error:"Concurrent update. Refresh and retry."});throw e;}
+});
+router.post("/authorization-utilization/:id/usage",requirePermission(PERMISSIONS.PAYER_ACTION),managerOnly,async(req,res)=>{
+ const parsed=usageSchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:"Enter a unique visit reference, valid service date and positive quantity."});
+ try{
+ const result=await prisma.$transaction(async tx=>{
+ const a=await tx.priorAuthCase.findFirst({where:{id:req.params.id,organizationId:orgId(req),claim:{organizationId:orgId(req),deletedAt:null}},include:{usage:true}});
+ if(!a)return {status:404,error:"Authorization not found"};
+ const existing=a.usage.find(x=>x.visitReference===parsed.data.visitReference);
+ if(existing)return existing.quantity===parsed.data.quantity&&existing.serviceDate.toISOString().slice(0,10)===parsed.data.serviceDate?{status:200,replayed:true}:{status:409,error:"Visit reference already recorded with different details."};
+ const error=validateUsage(a,parsed.data);if(error)return {status:409,error};
+ const row=await tx.authorizationUsage.create({data:{organizationId:orgId(req),authorizationId:a.id,visitReference:parsed.data.visitReference,serviceDate:new Date(parsed.data.serviceDate),quantity:parsed.data.quantity,recordedByUserId:req.user.id}});
+ await writeCriticalRequestAudit(tx,req,{claimId:a.claimId,action:"AUTHORIZATION_USAGE_RECORDED",entityType:"PriorAuthCase",entityId:a.id,metadata:{operation:"manual_usage",count:row.quantity}});
+ return {status:201};
+ },{isolationLevel:"Serializable"});
+ res.status(result.status).json(result);
+ }catch(e){if(["P2034","P2002"].includes(e.code))return res.status(409).json({error:"Concurrent or duplicate update. Refresh and retry."});throw e;}
+});
+router.get("/provider-request-performance",requirePermission(PERMISSIONS.CLINICAL_VIEW),requirePermission(PERMISSIONS.DOCUMENT_VIEW),managerOnly,async(req,res)=>{
+ const [users,rows]=await Promise.all([
+ prisma.user.findMany({where:{organizationId:orgId(req),role:{in:["PROVIDER","CLINICAL_REVIEWER"]}},select:{id:true,displayName:true,email:true,role:true},orderBy:{email:"asc"}}),
+ prisma.clinicalRequest.findMany({where:{organizationId:orgId(req),claim:{organizationId:orgId(req),deletedAt:null}},select:{assignedToUserId:true,status:true,createdAt:true,resolvedAt:true,dueAt:true},orderBy:[{createdAt:"desc"},{id:"asc"}],take:5001})
+ ]);
+ const items=requestPerformance(users,rows.slice(0,5000));
+ await writeCriticalRequestAudit(prisma,req,{action:"PROVIDER_REQUEST_PERFORMANCE_VIEWED",entityType:"ClinicalRequest",metadata:{count:items.length}});
+ res.set("Cache-Control","no-store");res.json({items,truncated:rows.length>5000});
 });
 
 router.get("/billing-handoff", requirePermission(PERMISSIONS.CLAIM_VIEW), requirePermission(PERMISSIONS.CLINICAL_VIEW), requirePermission(PERMISSIONS.DOCUMENT_VIEW), requirePermission(PERMISSIONS.INSURANCE_VIEW), managerOnly, async (req,res) => {
