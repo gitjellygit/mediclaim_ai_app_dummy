@@ -44,7 +44,7 @@ const LABELS = {
 };
 
 function hasValue(value) {
-  if (value == null || value === "") return false;
+  if (value == null || (typeof value === "string" && !value.trim())) return false;
   if (Array.isArray(value)) return value.length > 0;
   return true;
 }
@@ -197,8 +197,9 @@ export function buildClaimCompleteness(claim) {
   }
 
   push({ field: "dateOfService", required: true });
-  push({ field: "amount", required: true });
-  push({ field: "totalBilledAmount", required: true });
+  const positiveMoney = value => hasValue(value) && Number.isFinite(Number(value)) && Number(value) > 0;
+  push({ field: "amount", required: true, complete: positiveMoney(claim?.amount), reason: "Enter the actual claimed amount from billing evidence." });
+  push({ field: "totalBilledAmount", required: true, complete: positiveMoney(claim?.totalBilledAmount), reason: "Enter the actual total billed amount from billing evidence." });
 
   // U.S. provider/subscriber context. Some values are payer- or encounter-specific,
   // so recommended fields improve completeness without becoming universal blockers.
@@ -362,6 +363,11 @@ export function buildClaimCompleteness(claim) {
       applicableFields.length > 0
         ? Math.round((completeFields.length / applicableFields.length) * 100)
         : 100,
+    requiredFields: applicableFields.filter(item => item.required).length,
+    requiredCompleteFields: completeFields.filter(item => item.required).length,
+    requiredReviewFields: reviewFields.filter(item => item.required).length,
+    recommendedReviewFields: reviewFields.filter(item => !item.required).length,
+    claimForm: claim?.claimForm || null,
     applicableFields: applicableFields.length,
     completeFields: completeFields.length,
     missingFields: missingFields.length,

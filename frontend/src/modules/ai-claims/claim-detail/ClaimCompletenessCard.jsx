@@ -1,6 +1,7 @@
 import React from "react";
 import { AutoAwesome, ExpandLess, ExpandMore } from "@mui/icons-material";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -18,7 +19,8 @@ export default function ClaimCompletenessCard({
   completeness,
   automation,
   onFixItem,
-  claimStatus
+  claimStatus,
+  completionChange
 }) {
   const [expanded, setExpanded] = React.useState(false);
   const [filter, setFilter] = React.useState("attention");
@@ -85,6 +87,7 @@ export default function ClaimCompletenessCard({
       : filter === "automated"
       ? autoFilledFields
       : attentionFields;
+  const orderedFields = [...visibleFields].sort((a,b)=>Number(b.field==="claimForm")-Number(a.field==="claimForm") || Number(b.required)-Number(a.required));
 
   return (
     <Card sx={{ mb: 3 }} data-testid="claim-completeness-card">
@@ -152,6 +155,12 @@ export default function ClaimCompletenessCard({
           </Button>
         </Stack>
 
+        <Stack spacing={1} sx={{mt:1.5}}>
+          <Typography variant="body2" fontWeight={700}>{completeness.requiredCompleteFields ?? 0} of {completeness.requiredFields ?? 0} required fields complete · {completeness.recommendedReviewFields ?? 0} recommended fields to review</Typography>
+          <Typography variant="caption" color="text.secondary">Overall completion includes applicable recommended fields. This is not submission readiness. Requirements may change when claim form, encounter type or authorization changes.</Typography>
+          {completeness.claimForm===null && <Alert severity="info">Select the claim form first. Professional claims add rendering NPI and place of service; institutional claims add type of bill and revenue code.</Alert>}
+          {completionChange && (completionChange.resolved.length>0 || completionChange.newlyRequired.length>0) && <Alert severity="info">{completionChange.resolved.length>0 && <Typography variant="body2">Completed: {completionChange.resolved.join(", ")}.</Typography>}{completionChange.newlyRequired.length>0 && <Typography variant="body2">Newly applicable requirements: {completionChange.newlyRequired.join(", ")}. These are additional requirements, not lost progress.</Typography>}</Alert>}
+        </Stack>
         <Collapse in={expanded}>
           <LinearProgress
             variant="determinate"
@@ -214,7 +223,7 @@ export default function ClaimCompletenessCard({
 
           {visibleFields.length === 0 ? (
             <Typography variant="body2" color="success.main" fontWeight={700}>
-              No fields need attention.
+              No fields match this filter.
             </Typography>
           ) : (
             <Box
@@ -228,7 +237,7 @@ export default function ClaimCompletenessCard({
                 gap: 1
               }}
             >
-              {visibleFields.map((item) => {
+              {orderedFields.map((item) => {
                 const automationItem = automationByField.get(item.field);
                 const actionable = ["missing", "review"].includes(item.state);
                 const action = actionMeta(item);
@@ -239,12 +248,7 @@ export default function ClaimCompletenessCard({
                     variant="outlined"
                     sx={{
                       p: 1.25,
-                      borderColor:
-                        item.state === "missing"
-                          ? "error.light"
-                          : item.state === "review"
-                          ? "warning.light"
-                          : undefined
+                      borderColor: "divider"
                     }}
                   >
                     <Stack direction="row" justifyContent="space-between" spacing={1}>
@@ -252,6 +256,7 @@ export default function ClaimCompletenessCard({
                         <Typography variant="body2" fontWeight={700}>
                           {item.label}
                         </Typography>
+                        <Typography variant="caption" color="text.secondary">{item.required ? "Required" : "Recommended"}</Typography>
                         {(item.reason || action.note) && (
                           <Typography variant="caption" color="text.secondary">
                             {item.reason || action.note}
