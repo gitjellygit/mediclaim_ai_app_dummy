@@ -1,6 +1,10 @@
 import { api } from "./client.js";
 
 export const OperationsApi = {
+  authorizationUtilization:()=>api("/api/operations/authorization-utilization"),
+  setAuthorizationQuantity:(id,data)=>api("/api/operations/authorization-utilization/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify(data)}),
+  recordAuthorizationUsage:(id,data)=>api("/api/operations/authorization-utilization/"+encodeURIComponent(id)+"/usage",{method:"POST",body:JSON.stringify(data)}),
+  providerRequestPerformance:()=>api("/api/operations/provider-request-performance"),
   billingHandoff: () => api("/api/operations/billing-handoff"),
   clinicalDocumentation: () => api("/api/operations/clinical-documentation"),
   roles: () => api("/api/operations/roles"),

@@ -2,6 +2,7 @@ import React from "react";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useNavigate } from "react-router-dom";
+import BehavioralHealthMetrics from "./BehavioralHealthMetrics.jsx";
 import ClinicalAssignmentDialog from "../../components/ClinicalAssignmentDialog.jsx";
 import { OperationsApi } from "../../api/operations.js";
 import { useAuth } from "../../context/AuthContext.jsx";
@@ -72,6 +73,7 @@ export default function ClinicalDocumentation() {
           </TableBody></Table></TableContainer></>}
       </Stack>
     </Paper>}
+    {canHandoff && <BehavioralHealthMetrics/>}
     <ClinicalAssignmentDialog row={assignment} onClose={()=>setAssignment(null)} onSaved={refresh}/>
   </Stack>;
 }

@@ -236,6 +236,7 @@ model Organization {
   integrationRecords IntegrationRecord[]
   claimExternalIdentities ClaimExternalIdentity[]
   priorAuthCases PriorAuthCase[]
+  authorizationUsage AuthorizationUsage[]
   payerContracts PayerContract[]
   medicareRateSchedules MedicareRateSchedule[]
   ruleRecommendations RuleRecommendation[]
@@ -1531,6 +1532,10 @@ model PriorAuthCase {
   effectiveFrom     DateTime?
   effectiveTo       DateTime?
 
+  approvedQuantity Int?
+  quantityUnit String?
+  usage AuthorizationUsage[]
+
   requiredDocuments       Json?
   missingDocuments        Json?
   additionalInfoRequests  Json?
@@ -1572,4 +1577,19 @@ model AuditEvent {
   @@index([createdAt])
   @@index([ipAddress])
   @@index([requestId])
+}
+
+model AuthorizationUsage {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  organizationId String
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Restrict)
+  authorizationId String
+  authorization PriorAuthCase @relation(fields:[authorizationId],references:[id],onDelete:Restrict)
+  visitReference String
+  serviceDate DateTime @db.Date
+  quantity Int
+  recordedByUserId String
+  @@unique([authorizationId,visitReference])
+  @@index([organizationId,authorizationId])
 }
