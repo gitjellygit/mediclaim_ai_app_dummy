@@ -151,6 +151,7 @@ export default function ClaimDetail({ id: idProp, onBack: onBackProp }) {
   const [assignmentOpen, setAssignmentOpen] = React.useState(false);
   const [fixFocus, setFixFocus] = React.useState("");
   const [fixFields, setFixFields] = React.useState([]);
+  const [completionChange, setCompletionChange] = React.useState(null);
   const [readinessHistoryExpanded, setReadinessHistoryExpanded] = React.useState(false);
   const routeFocus = new URLSearchParams(location.search).get("focus") || "";
   const patientPolicyRef = React.useRef(null);
@@ -626,6 +627,16 @@ export default function ClaimDetail({ id: idProp, onBack: onBackProp }) {
       }
     }
 
+    // Preserve untouched amounts on incomplete drafts; do not require invented billing values.
+    for (const field of ["amount", "totalBilledAmount"]) {
+      const before = claim?.[field] == null ? "" : String(claim[field]);
+      const entered = String(editForm[field] ?? "").trim();
+      if (entered === before) delete payload[field];
+      else if (entered === "") payload[field] = null;
+      else if (!Number.isFinite(Number(entered)) || Number(entered) <= 0) {
+        return showDialog("Enter a valid amount greater than zero, or leave it blank until billing evidence is available.", {title:"Invalid billing amount",severity:"warning"});
+      } else payload[field] = Number(entered);
+    }
     if (!canEditFinancial) {
       delete payload.amount;
       delete payload.totalBilledAmount;
@@ -646,7 +657,7 @@ export default function ClaimDetail({ id: idProp, onBack: onBackProp }) {
     }
     if (
       Object.prototype.hasOwnProperty.call(payload, "amount") &&
-      (!Number.isFinite(payload.amount) || payload.amount <= 0)
+      payload.amount != null && (!Number.isFinite(payload.amount) || payload.amount <= 0)
     ) {
       return showDialog(
         "Claimed amount must be a valid number greater than 0",
@@ -669,7 +680,10 @@ export default function ClaimDetail({ id: idProp, onBack: onBackProp }) {
         await ClaimsApi.runCheck(id);
       }
 
-      await load();
+      const refreshed = await load({silent:true});
+      const beforeFields = new Map((claim?.completenessSummary?.fields || []).map(f=>[f.field,f.state]));
+      const afterFields = refreshed?.completenessSummary?.fields || [];
+      setCompletionChange({claimId:id, resolved:afterFields.filter(f=>f.state==="complete" && ["missing","review"].includes(beforeFields.get(f.field))).map(f=>f.label), newlyRequired:afterFields.filter(f=>f.required && ["missing","review"].includes(f.state) && (!beforeFields.has(f.field)||beforeFields.get(f.field)==="not_applicable")).map(f=>f.label)});
       setEditMode(false);
       setFixFocus("");
       setFixFields([]);
@@ -1575,6 +1589,9 @@ export default function ClaimDetail({ id: idProp, onBack: onBackProp }) {
       });
       return;
     }
+    if (item.fixTarget === "documents") {
+      setFixFocus("documents"); setFixFields(["documents"]); scrollToRef(documentsRef); return;
+    }
     if (item.fixTarget === "coding-review") {
       setIcdReviewOpen(true);
       return;
@@ -1710,6 +1727,7 @@ export default function ClaimDetail({ id: idProp, onBack: onBackProp }) {
           automation={claim.automationSummary}
           onFixItem={fixCompletenessItem}
           claimStatus={claim.status}
+          completionChange={completionChange?.claimId===id?completionChange:null}
         />
       )}
 

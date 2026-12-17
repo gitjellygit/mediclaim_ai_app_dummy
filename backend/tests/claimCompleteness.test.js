@@ -92,3 +92,16 @@ test("Completeness - self-pay skips insurance-only requirements", () => {
   assert.equal(byField(summary, "eligibilityStatus")?.state, "not_applicable");
   assert.equal(byField(summary, "priorAuthStatus")?.state, "not_applicable");
 });
+
+test("Completeness - selecting claim form activates only its additional requirements",()=>{
+ const before=buildClaimCompleteness(baseClaim({claimForm:null}));
+ const after=buildClaimCompleteness(baseClaim({claimForm:"INSTITUTIONAL"}));
+ assert.equal(after.missingFields,before.missingFields+1);
+ assert.equal(byField(after,"typeOfBill").state,"missing");
+ assert.equal(byField(after,"revenueCode").state,"missing");
+ assert.equal(byField(after,"placeOfService").state,"not_applicable");
+ assert.equal(after.requiredFields,before.requiredFields+2);
+});
+test("Completeness - blank and nonpositive money remain missing; recommended review separate",()=>{
+ for(const amount of [null,"",0,-1,"invalid"]){const s=buildClaimCompleteness(baseClaim({amount,totalBilledAmount:amount}));assert.equal(byField(s,"amount").state,"missing");assert.equal(byField(s,"totalBilledAmount").state,"missing");assert.equal(s.reviewFields,s.requiredReviewFields+s.recommendedReviewFields);}
+});
